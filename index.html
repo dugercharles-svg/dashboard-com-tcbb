@@ -428,6 +428,7 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
 .pp-bar i { display: block; width: 120px; height: 6px; border-radius: 3px; background: var(--d-soft); overflow: hidden; }
 .pp-bar i b { display: block; height: 100%; border-radius: 3px; background: var(--tc-accent); }
 .pp-bar span { min-width: 4rem; text-align: right; }
+.d-def { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--color-border-line); font-size: 12px; line-height: 1.4; color: var(--color-fg-muted); }
 .tc .rp-mast { border-width: 0 0 1px; border-radius: 0; padding: 12px 32px 0; }
 .rp-main { padding: 24px 32px 0; }
 .tc { gap: 0; }
@@ -2093,9 +2094,28 @@ dash.calc('evt_lecons', {
     const r = rows.find(q => q.mois === cur); if (r) svg.append('circle').attr('cx', x(r.mois)).attr('cy', y(r[f])).attr('r', 3).style('fill', 'var(--tc-accent)');
     tile.appendChild(svg.node());
   }
+  const DEFS = {
+    impressions: 'Nombre de fois où les contenus du compte ont été vus',
+    portee: 'Comptes différents qui ont vu au moins un contenu',
+    likes: 'J’aime reçus sur les posts du mois',
+    publications: 'Posts publiés dans le mois',
+    net_abonnes: 'Nouveaux abonnés moins les désabonnements',
+    total_abonnes: 'Abonnés du compte à la fin du mois',
+    total_vues: 'Pages affichées sur le site',
+    utilisateurs_actifs: 'Personnes venues sur le site',
+    nouveaux_utilisateurs: 'Personnes venues pour la première fois',
+    pages_par_uti: 'Pages vues en moyenne par visiteur',
+    src_search: 'Nouveaux visiteurs arrivés par Google',
+    src_social: 'Nouveaux visiteurs arrivés par Instagram ou Facebook'
+  };
+  function define(tile) {
+    if (tile.querySelector('.d-def')) return;
+    const v = tile.querySelector('.val'), t = v && DEFS[v.dataset.field]; if (!t) return;
+    const s = document.createElement('span'); s.className = 'd-def'; s.textContent = t; tile.appendChild(s);
+  }
   ['mf-ig', 'mf-site'].forEach(id => {
     const box = $(id); if (!box) return;
-    new MutationObserver(() => box.querySelectorAll('.tc-nt').forEach(spark)).observe(box, { childList: true });
+    new MutationObserver(() => box.querySelectorAll('.tc-nt').forEach(t => { spark(t); define(t); })).observe(box, { childList: true });
   });
   function trend() {
     const ig = dash.data('instagram'), st = dash.data('site'), a = $('ch-trend-ig'), b = $('ch-trend-site');
