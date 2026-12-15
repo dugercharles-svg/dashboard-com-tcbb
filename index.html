@@ -38,7 +38,7 @@ body { padding: 0 0 40px; }
 <script>
 /* Petit moteur de données : remplace celui de Claude. Charge data/*.json, calcule les indicateurs, redessine. */
 window.dash = (() => {
-  const SOURCES = ['instagram', 'site', 'evenements', 'ga_bilan', 'ga_engagement', 'ig_audience', 'posts'];
+  const SOURCES = ['instagram', 'site', 'evenements', 'ga_bilan', 'ga_engagement', 'ig_audience', 'posts', 'thumbs'];
   const res = {}, calcs = [], cbs = [];
   let loaded = false;
   let params = { mois_a: '2026-11', mois_b: '2025-11' };
@@ -429,6 +429,31 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
 .pp-bar i b { display: block; height: 100%; border-radius: 3px; background: var(--tc-accent); }
 .pp-bar span { min-width: 4rem; text-align: right; }
 .d-def { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--color-border-line); font-size: 12px; line-height: 1.4; color: var(--color-fg-muted); }
+/* Miniatures des posts */
+.tp-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.tp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
+@media (max-width: 900px) { .tp-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tc .tp { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: var(--color-fg); text-decoration: none; }
+.tp-im { position: relative; display: block; aspect-ratio: 4 / 5; border-radius: 10px; overflow: hidden; background: #EEEAE6; }
+.tp-im.none { background: linear-gradient(135deg, #F3E1D8, #E9E4DF); }
+.tp-im img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .25s; }
+.tp:hover .tp-im img { transform: scale(1.03); }
+.tp-ov { position: absolute; left: 0; right: 0; bottom: 0; padding: 28px 10px 9px; display: flex; align-items: baseline; gap: 6px; color: #fff; background: linear-gradient(to top, rgba(0,0,0,.72), rgba(0,0,0,0)); }
+.tp-ov i { font-style: normal; font-size: 12px; opacity: .9; }
+.tp-ov b { font-size: 20px; font-weight: 700; letter-spacing: -.01em; line-height: 1; }
+.tp-ov span { font-size: 12px; opacity: .85; }
+.tp-rk { position: absolute; top: 8px; left: 8px; background: var(--tc-accent); color: #fff; font-size: 12px; font-weight: 700; padding: 2px 7px; border-radius: 6px; }
+.tp-tag { position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; font-weight: 600; padding: 3px 7px; border-radius: 6px; }
+.tp-t { font-size: 13px; font-weight: 600; line-height: 1.3; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tp-m { font-size: 12px; color: var(--color-fg-muted); }
+.tc .tp-m b { color: var(--color-fg); font-weight: 600; }
+.tp-d { font-size: 11px; color: var(--color-fg-muted); }
+.pp-best.has-pic { display: grid; grid-template-columns: 190px minmax(0, 1fr); column-gap: 22px; align-content: start; }
+.pp-best.has-pic > * { grid-column: 2; }
+.tc .pp-best.has-pic > .pp-pic { grid-column: 1; grid-row: 1 / span 8; align-self: start; margin: 0; }
+.pp-pic .tp-im { border-radius: 10px; }
+@media (max-width: 700px) { .pp-best.has-pic { grid-template-columns: 1fr; } .pp-best.has-pic > *, .tc .pp-best.has-pic > .pp-pic { grid-column: 1; grid-row: auto; } .pp-pic { max-width: 220px; } }
+.tc-post-img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 8px; display: block; margin-bottom: 6px; }
 .tc .rp-mast { border-width: 0 0 1px; border-radius: 0; padding: 12px 32px 0; }
 .rp-main { padding: 24px 32px 0; }
 .tc { gap: 0; }
@@ -474,6 +499,7 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
       <div class="tc-now" id="mf-ig"></div>
       <div class="tc-card"><h3>Vues par mois</h3><p class="note">Instagram + Facebook, depuis septembre 2025. Les deux mois comparés plus bas sont marqués d'un point plus gros.</p><div class="tc-chart dash-skeleton" id="ch-trend-ig" data-source="instagram"></div></div>
       <ul class="mf-facts" id="mf-ig-facts"></ul>
+      <div class="tc-card" id="c-mf-top"><h3>Top posts du mois</h3><p class="note" id="mf-top-n">—</p><div class="tp-row" id="mf-top" data-source="posts"></div></div>
     </div>
     <div class="mf-block" data-for="site" hidden>
       <div class="tc-now" id="mf-site"></div>
@@ -493,6 +519,10 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
       <div class="pp-top">
         <article class="pp-best" id="pp-best" data-source="posts"></article>
         <div class="tc-now" id="pp-kpis"></div>
+      </div>
+      <div class="tc-card" id="c-posts-grid">
+        <h3>Les posts du mois en images</h3><p class="note">Classés par vues. Sur chaque image : les vues (Instagram + Facebook). En dessous : likes et portée. Clique pour ouvrir le post.</p>
+        <div class="tp-grid" id="pp-grid" data-source="posts"></div>
       </div>
       <div class="tc-card" id="c-posts-all">
         <h3>Tous les posts du mois</h3><p class="note">Classés par portée (comptes touchés). Vues, likes et portée additionnent Instagram et Facebook.</p>
@@ -1354,6 +1384,7 @@ dash.calc('mois_rangs', {
       const topV = d3.max(rows, r => r.best_post_vues);
       rows.slice().reverse().forEach(r => {
         const card = document.createElement('div'); card.className = 'tc-post' + ((window.TC_HL || []).includes(r.mois) ? ' sel' : '');
+        const _s = window.TCimg && window.TCimg(r.best_post_url); if (_s) { const im = document.createElement('img'); im.className = 'tc-post-img'; im.loading = 'lazy'; im.alt = ''; im.src = _s; card.appendChild(im); }
         const m = document.createElement('span'); m.className = 'm'; m.textContent = T.mLong(r.mois) + (r.best_post_vues === topV ? ' · record' : ''); card.appendChild(m);
         const v = document.createElement('span'); v.className = 'v'; v.textContent = T.nf.format(r.best_post_vues) + ' vues'; card.appendChild(v);
         const l = document.createElement('span'); l.className = 's'; l.textContent = T.nf.format(r.best_post_likes) + ' likes · ' + T.pct(r.best_post_likes / r.best_post_vues) + ' de likes par vue'; card.appendChild(l);
@@ -2217,6 +2248,71 @@ dash.calc('evt_lecons', {
   dash.onData(posts);
   dash.onData(trend);
   document.querySelectorAll('.tc-tab').forEach(t => t.addEventListener('click', trend));
+})();
+</script>
+<script>
+/* Miniatures des posts : couvertures Instagram (dataset thumbs) avec vues, likes et portée par-dessus. */
+(() => {
+  const $ = id => document.getElementById(id);
+  const nf = new Intl.NumberFormat('fr-FR');
+  const big = v => v >= 1e6 ? (v / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' M' : v >= 1e4 ? Math.round(v / 1e3) + ' k' : nf.format(v);
+  const MS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const dS = s => { const [, m, d] = s.split('-'); return (+d === 1 ? '1er' : +d) + ' ' + MS[+m - 1]; };
+  const sc = u => ((u || '').match(/instagram\.com\/(?:p|reel)\/([^/?#]+)/) || [])[1] || '';
+  let map = null;
+  const src = url => { if (!map) { const d = dash.data('thumbs'); if (d.status !== 'ok') return null; map = new Map(d.data.map(r => [r.sc, r.img])); } return map.get(sc(url)) || null; };
+  window.TCimg = src;
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const okUrl = u => /^https:\/\/www\.instagram\.com\//.test(u || '');
+  const IC = { Reel: '▶', Carrousel: '❐', Photo: '◼' };
+  function media(p, rank, label) {
+    const box = el('span', 'tp-im');
+    const s = src(p.url);
+    if (s) { const i = el('img'); i.loading = 'lazy'; i.decoding = 'async'; i.alt = ''; i.src = s; box.appendChild(i); } else box.classList.add('none');
+    if (rank) box.appendChild(el('span', 'tp-rk', '#' + rank));
+    if (label) box.appendChild(el('span', 'tp-tag', label));
+    const ov = el('span', 'tp-ov'); ov.append(el('i', null, IC[p.format] || '◼'), el('b', null, big(p.vues)), el('span', null, 'vues')); box.appendChild(ov);
+    return box;
+  }
+  function card(p, rank, label) {
+    const a = el(okUrl(p.url) ? 'a' : 'div', 'tp');
+    if (okUrl(p.url)) { a.href = p.url; a.target = '_blank'; a.rel = 'noopener'; a.title = 'Ouvrir sur Instagram'; }
+    a.appendChild(media(p, rank, label));
+    const t = el('span', 'tp-t', p.titre || (p.format + ' du ' + dS(p.date))); a.appendChild(t);
+    const m = el('span', 'tp-m'); m.append(el('b', null, nf.format(p.likes)), ' likes · ', el('b', null, big(p.portee)), ' portée'); a.appendChild(m);
+    const d = el('span', 'tp-d', p.format + ' · ' + dS(p.date)); a.appendChild(d);
+    return a;
+  }
+  window.TCcard = card;
+  function monthTop() {
+    const box = $('mf-top'); if (!box) return;
+    const d = dash.data('posts'), th = dash.data('thumbs');
+    if (d.status !== 'ok') { box.replaceChildren(); return; }
+    if (th.status === 'ok') map = null;
+    const ms = [...new Set(d.data.map(r => r.mois))].sort();
+    let m = ($('sel-focus') && $('sel-focus').value) || dash.params().mois_focus; if (!ms.includes(m)) m = ms[ms.length - 1];
+    const rows = d.data.filter(r => r.mois === m).sort((a, b) => b.vues - a.vues);
+    $('mf-top-n').textContent = rows.length ? 'Les ' + Math.min(4, rows.length) + ' posts les plus vus sur ' + rows.length + ' publiés. Clique sur une image pour ouvrir le post.' : 'Aucun post ce mois-ci.';
+    box.replaceChildren(...rows.slice(0, 4).map((p, i) => card(p, i + 1)));
+  }
+  function grid() {
+    const box = $('pp-grid'); if (!box) return;
+    const d = dash.data('posts');
+    if (d.status !== 'ok') { box.replaceChildren(); return; }
+    map = null;
+    const sel = $('sel-posts'); const m = sel && sel.value; if (!m) return;
+    const rows = d.data.filter(r => r.mois === m).sort((a, b) => b.vues - a.vues);
+    box.replaceChildren(...rows.map((p, i) => card(p, i + 1)));
+    const best = $('pp-best');
+    if (best && !best.querySelector('.tp-im')) {
+      const top = d.data.filter(r => r.mois === m).sort((a, b) => b.portee - a.portee)[0];
+      if (top) { const w = el(okUrl(top.url) ? 'a' : 'div', 'pp-pic'); if (okUrl(top.url)) { w.href = top.url; w.target = '_blank'; w.rel = 'noopener'; } w.appendChild(media(top, 0, 'Meilleure portée')); best.prepend(w); best.classList.add('has-pic'); }
+    }
+  }
+  dash.onData(monthTop); dash.onData(grid);
+  const sf = $('sel-focus'); if (sf) sf.addEventListener('change', () => setTimeout(monthTop, 0));
+  const sp = $('sel-posts'); if (sp) sp.addEventListener('change', () => setTimeout(grid, 0));
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.tc-tab, [data-page], .mf-months button')) setTimeout(() => { monthTop(); grid(); }, 0); });
 })();
 </script>
 
