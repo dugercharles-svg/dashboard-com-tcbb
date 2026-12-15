@@ -472,7 +472,7 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
     </div>
     <div class="mf-block" data-for="instagram">
       <div class="tc-now" id="mf-ig"></div>
-      <div class="tc-card"><h3>Vues par mois</h3><p class="note">Instagram, depuis septembre 2025. Les deux mois comparés plus bas sont marqués d'un point plus gros.</p><div class="tc-chart dash-skeleton" id="ch-trend-ig" data-source="instagram"></div></div>
+      <div class="tc-card"><h3>Vues par mois</h3><p class="note">Instagram + Facebook, depuis septembre 2025. Les deux mois comparés plus bas sont marqués d'un point plus gros.</p><div class="tc-chart dash-skeleton" id="ch-trend-ig" data-source="instagram"></div></div>
       <ul class="mf-facts" id="mf-ig-facts"></ul>
     </div>
     <div class="mf-block" data-for="site" hidden>
@@ -508,7 +508,7 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
 
   <section class="fx" id="focus-evenements" aria-labelledby="fx-title">
     <div class="fx-head">
-      <div><h2 class="tc-sec" id="fx-title">Focus événements</h2><p class="tc-sub">Les deux temps forts de la saison, jour par jour. PRO A : Instagram + Facebook. Open 2025 : Instagram seul.</p></div>
+      <div><h2 class="tc-sec" id="fx-title">Focus événements</h2><p class="tc-sub">Les deux temps forts de la saison, jour par jour. Vues Instagram + Facebook.</p></div>
       <div class="fx-tabs" role="tablist" aria-label="Événement">
         <button class="fx-tab" role="tab" id="fx-tab-pro_a" data-evt="pro_a" aria-selected="true" type="button">PRO A 2027</button>
         <button class="fx-tab" role="tab" id="fx-tab-open" data-evt="open" aria-selected="false" type="button">Open des 10/12</button>
@@ -561,7 +561,7 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
       </div>
       <div class="fx-kpis" id="fx-op-kpis"></div>
       <div class="tc-grid">
-        <div class="tc-card fx-wide" id="c-fx-open25"><h3>Édition 2025 : vues Instagram jour par jour</h3><p class="note">Du 12 décembre 2025 au 17 janvier 2026. La période du tournoi est surlignée.</p><div class="tc-chart dash-skeleton" id="ch-fx-op" data-source="evenements"></div></div>
+        <div class="tc-card fx-wide" id="c-fx-open25"><h3>Édition 2025 : vues jour par jour, Instagram + Facebook</h3><p class="note">Du 12 décembre 2025 au 17 janvier 2026. La période du tournoi est surlignée.</p><div class="tc-chart dash-skeleton" id="ch-fx-op" data-source="evenements"></div></div>
         <div class="tc-card" id="c-fx-optop"><h3>Édition 2025 : top 5 des contenus</h3><p class="note">Classés par vues</p><ol class="fx-top" id="fx-top-open" data-source="evenements"></ol></div>
       </div>
     </div>
@@ -579,7 +579,7 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
       Sur la saison 2025-2026, le site a reçu <b class="dash-skeleton" data-source="bilan_kpi" data-field="visiteurs" data-row="0">—</b> visiteurs uniques pour <b class="dash-skeleton" data-source="site_kpi" data-field="vues_saison" data-row="0">—</b> pages vues.
       Le record de fréquentation date de <b class="dash-skeleton tk-tf" data-source="temps_forts" data-field="mois_label" data-where="id=site_vues">—</b>, avec <b class="dash-skeleton tk-tf" data-source="temps_forts" data-field="valeur" data-where="id=site_vues">—</b>, porté par <b class="dash-skeleton tk-tf" data-source="temps_forts" data-field="detail" data-where="id=site_page">—</b>.
     </p>
-      <p class="tc-sub" id="tf-sub">Les records de septembre 2025 à septembre 2026. Sur chaque courbe, le point orange marque le mois du record.</p>
+      <p class="tc-sub" id="tf-sub">Les records depuis septembre 2025. Sur chaque courbe, le point orange marque le mois du record.</p>
     </div>
     <div class="tf-block" data-for="instagram">
     <h3 class="tf-group">Instagram &amp; Facebook</h3>
@@ -685,7 +685,7 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
     </div>
     <div class="tc-tiles">
       <div class="tc-tile"><span class="lab">Abonnés (dernier relevé)</span><span class="val dash-skeleton" data-source="ig_kpi" data-field="abonnes_fin" data-row="0">—</span><span class="dlt"><span id="ig-gain" data-source="ig_kpi" data-field="gain_abonnes" data-row="0">—</span> vs sept. 2025</span></div>
-      <div class="tc-tile"><span class="lab">Impressions</span><span class="val dash-skeleton" data-source="ig_kpi" data-field="impressions_saison" data-row="0">—</span><span class="dlt">vues cumulées des contenus</span></div>
+      <div class="tc-tile"><span class="lab">Vues</span><span class="val dash-skeleton" data-source="ig_kpi" data-field="impressions_saison" data-row="0">—</span><span class="dlt">vues cumulées des contenus</span></div>
       <div class="tc-tile"><span class="lab">Portée</span><span class="val dash-skeleton" data-source="ig_kpi" data-field="portee_saison" data-row="0">—</span><span class="dlt">comptes touchés, cumul mensuel</span></div>
       <div class="tc-tile"><span class="lab">Visites du profil</span><span class="val dash-skeleton" data-source="ig_kpi" data-field="visites_saison" data-row="0">—</span><span class="dlt">cumul</span></div>
       <div class="tc-tile"><span class="lab">Likes</span><span class="val dash-skeleton" data-source="ig_kpi" data-field="likes_saison" data-row="0">—</span><span class="dlt"><span data-source="ig_kpi" data-field="pubs_saison" data-row="0">—</span> publications</span></div>
@@ -695,7 +695,7 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
     <div class="tc-grid">
       <div class="tc-card" id="c-abonnes"><h3>Total abonnés</h3><p class="note">Fin de chaque mois</p><div class="tc-chart dash-skeleton" id="ch-abonnes" data-source="instagram"></div></div>
       <div class="tc-card" id="c-follows"><h3>Abonnés gagnés et perdus</h3><p class="note">Nouveaux abonnements et désabonnements par mois</p><div class="tc-legend" id="lg-follows"></div><div class="tc-chart dash-skeleton" id="ch-follows" data-source="instagram"></div></div>
-      <div class="tc-card" id="c-impr"><h3>Impressions et portée</h3><p class="note">Le pic d'octobre-novembre 2025 correspond à la PRO A</p><div class="tc-legend" id="lg-impr"></div><div class="tc-chart dash-skeleton" id="ch-impr" data-source="instagram"></div></div>
+      <div class="tc-card" id="c-impr"><h3>Vues et portée</h3><p class="note">Le pic d'octobre-novembre 2025 correspond à la PRO A</p><div class="tc-legend" id="lg-impr"></div><div class="tc-chart dash-skeleton" id="ch-impr" data-source="instagram"></div></div>
       <div class="tc-card" id="c-eng"><h3>Taux d'engagement</h3><p class="note">Likes du mois ÷ total abonnés</p><div class="tc-chart dash-skeleton" id="ch-eng" data-source="instagram"></div></div>
       <div class="tc-card" id="c-pubs"><h3>Publications par mois</h3><p class="note">Nombre de posts publiés</p><div class="tc-chart dash-skeleton" id="ch-pubs" data-source="instagram"></div></div>
     </div>
@@ -727,7 +727,7 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
       <div class="tc-scroll">
         <table data-source="instagram" data-row-key="mois" id="t-ig">
           <thead><tr>
-            <th data-field="mois">Mois</th><th data-field="publications">Posts</th><th data-field="total_abonnes">Abonnés</th><th data-field="net_abonnes">Solde</th><th data-field="impressions">Impressions</th><th data-field="portee">Portée</th><th data-field="visites_profil">Visites profil</th><th data-field="likes">Likes</th><th data-field="taux_engagement">Engagement</th><th data-field="best_post_vues">Vues top post</th><th class="txt" data-field="best_post_url">Top post</th>
+            <th data-field="mois">Mois</th><th data-field="publications">Posts</th><th data-field="total_abonnes">Abonnés</th><th data-field="net_abonnes">Solde</th><th data-field="impressions">Vues</th><th data-field="portee">Portée</th><th data-field="visites_profil">Visites profil</th><th data-field="likes">Likes</th><th data-field="taux_engagement">Engagement</th><th data-field="best_post_vues">Vues top post</th><th class="txt" data-field="best_post_url">Top post</th>
           </tr></thead><tbody></tbody>
         </table>
       </div>
@@ -843,7 +843,7 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
     <details class="rp-more"><summary>Notes sur les données et points à vérifier</summary>
     <ul class="tc-notes">
       <li>Visites du profil d'octobre, novembre et décembre 2026 : relevées par Charles dans l'application Instagram le 15 décembre 2026, arrondies à la centaine (1 400, 9 900 et 3 600 ; décembre du 1er au 14).</li>
-      <li>Chiffres par post (mis à jour le 15 décembre 2026) : vues et likes additionnent Instagram et Facebook quand le post a été publié sur les deux, comme dans l'application Instagram. La portée additionne aussi les deux réseaux : une personne qui a vu le post sur Instagram et sur Facebook compte deux fois, le chiffre peut donc dépasser de quelques % celui de l'application. Les vues, la portée et les abonnés du compte par mois restent ceux d'Instagram seul.</li>
+      <li>Périmètre (mis à jour le 15 décembre 2026) : toutes les vues additionnent Instagram et la page Facebook du club, comme dans l'application Instagram : vues par mois depuis septembre 2025, vues par jour des événements, vues et likes de chaque post. La portée par post additionne aussi les deux réseaux : une personne qui a vu le post sur Instagram et sur Facebook compte deux fois. La portée mensuelle du compte et les abonnés sont ceux d'Instagram. Les likes mensuels reprennent le plus haut entre le fichier de Charles et la somme des likes des posts.</li>
       <li>Instagram, septembre 2026 : les vues et la portée, copiées de juin 2026, ont été remplacées le 23 octobre 2026 par les chiffres d'Instagram (56 550 vues, 5 669 comptes touchés).</li>
       <li>Instagram, septembre 2026 : les visites du profil sont encore identiques à juin 2026 et les likes à juillet 2026. Instagram ne donne pas ces chiffres de la même façon, donc ils n'ont pas été corrigés. Les cumuls de la saison s'arrêtent à août 2026.</li>
       <li>Instagram, août 2026 : les likes sont identiques à juin 2026, probablement un copier-coller, à vérifier.</li>
@@ -1176,7 +1176,7 @@ dash.calc('mois_rangs', {
     ['Publications', 'instagram', 'publications', 'rel', v => T.nf.format(v)],
     ['Total abonnés', 'instagram', 'total_abonnes', 'rel', v => T.nf.format(v)],
     ['Solde d\'abonnés', 'instagram', 'net_abonnes', 'abs', v => T.signed(v, x => T.nf.format(x))],
-    ['Impressions', 'instagram', 'impressions', 'rel', v => T.nf.format(v)],
+    ['Vues', 'instagram', 'impressions', 'rel', v => T.nf.format(v)],
     ['Portée', 'instagram', 'portee', 'rel', v => T.nf.format(v)],
     ['Portée par post', 'ig_month', 'portee_post', 'rel', v => T.nf.format(v)],
     ['Visites du profil', 'instagram', 'visites_profil', 'rel', v => T.nf.format(v)],
@@ -1343,7 +1343,7 @@ dash.calc('mois_rangs', {
         T.chart($('ch-abonnes'), rows, { fromMin: true, series: [{ key: 'total_abonnes', name: 'Abonnés', type: 'line', color: c[0] }], fmt: v => T.nf.format(v), axisFmt: v => T.nf.format(v) });
         const fs = [{ key: 'follows', name: 'Abonnements', type: 'bar', color: c[0] }, { key: 'unfollows', name: 'Désabonnements', type: 'bar', color: c[1] }];
         T.legend($('lg-follows'), fs); T.chart($('ch-follows'), rows, { series: fs });
-        const is = [{ key: 'impressions', name: 'Impressions', type: 'bar', color: c[0] }, { key: 'portee', name: 'Portée', type: 'bar', color: c[1] }];
+        const is = [{ key: 'impressions', name: 'Vues', type: 'bar', color: c[0] }, { key: 'portee', name: 'Portée', type: 'bar', color: c[1] }];
         T.legend($('lg-impr'), is); T.chart($('ch-impr'), rows, { series: is, fmt: v => T.nf.format(v) });
         T.chart($('ch-eng'), rows, { series: [{ key: 'taux_engagement', name: 'Engagement', type: 'line', color: c[2] }], fmt: T.pct, axisFmt: v => Math.round(v * 100) + ' %' });
         T.chart($('ch-pubs'), rows, { series: [{ key: 'publications', name: 'Publications', type: 'bar', color: c[0] }] });
@@ -2096,9 +2096,9 @@ dash.calc('evt_lecons', {
     tile.appendChild(svg.node());
   }
   const DEFS = {
-    impressions: 'Nombre de fois où les contenus du compte ont été vus',
-    portee: 'Comptes différents qui ont vu au moins un contenu',
-    likes: 'J’aime reçus sur les posts du mois',
+    impressions: 'Nombre de fois où les contenus ont été vus, sur Instagram et Facebook',
+    portee: 'Comptes Instagram différents qui ont vu au moins un contenu',
+    likes: 'J’aime reçus sur les posts du mois, Instagram et Facebook',
     publications: 'Posts publiés dans le mois',
     net_abonnes: 'Nouveaux abonnés moins les désabonnements',
     total_abonnes: 'Abonnés du compte à la fin du mois',
