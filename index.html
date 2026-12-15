@@ -386,6 +386,25 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
 .tc .rp-lessons li b { color: var(--color-fg); font-weight: 600; display: block; margin-bottom: 2px; }
 .tc .mf-block > .tc-card:has(+ .mf-facts:empty) { grid-column: 1 / -1; }
 .rp-main > section, .rp-sechead { scroll-margin-top: 112px; }
+
+/* Une rubrique à la fois : plus besoin de descendre */
+.rp-main > #analyse, .rp-main > .tc-subtabs { display: none !important; }
+.rp-main[data-page="mois"] > [data-pg]:not([data-pg~="mois"]) { display: none !important; }
+.rp-main[data-page="evt"] > [data-pg]:not([data-pg~="evt"]) { display: none !important; }
+.rp-main[data-page="saison"] > [data-pg]:not([data-pg~="saison"]) { display: none !important; }
+.rp-main[data-page="comparer"] > [data-pg]:not([data-pg~="comparer"]) { display: none !important; }
+.rp-main[data-page="eff"] > [data-pg]:not([data-pg~="eff"]) { display: none !important; }
+.rp-main[data-page="publics"] > [data-pg]:not([data-pg~="publics"]) { display: none !important; }
+.rp-main[data-page="saison"] .tc-view > [data-g]:not([data-g="saison"]) { display: none !important; }
+.rp-main[data-page="eff"] .tc-view > [data-g]:not([data-g="eff"]) { display: none !important; }
+.rp-main[data-page="comparer"] .tc-view > [data-g]:not([data-g="cmp"]) { display: none !important; }
+#fx-pro_a[data-sub="synth"] > [data-e]:not([data-e~="synth"]), #fx-pro_a[data-sub="etapes"] > [data-e]:not([data-e~="etapes"]), #fx-pro_a[data-sub="contenus"] > [data-e]:not([data-e~="contenus"]) { display: none !important; }
+.d-seg { display: inline-flex; align-self: flex-start; padding: 2px; background: var(--d-soft); border-radius: 8px; }
+.d-seg button { appearance: none; font: inherit; border: 0; border-radius: 6px; padding: 0 12px; min-height: 30px; font-size: 13px; font-weight: 500; background: none; color: var(--color-fg-muted); cursor: pointer; }
+.d-seg button[aria-selected="true"] { background: var(--color-panel); color: var(--color-fg); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+.d-seg button:focus-visible { outline: 2px solid var(--tc-accent); outline-offset: 2px; }
+.rp-main { gap: var(--cds-gap-lg); }
+.tc .tc-chart { min-height: 220px; }
 .tc .rp-mast { border-width: 0 0 1px; border-radius: 0; padding: 12px 32px 0; }
 .rp-main { padding: 24px 32px 0; }
 .tc { gap: 0; }
@@ -407,10 +426,12 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
       </div>
     </div>
     <nav class="rp-nav" aria-label="Rubriques">
-      <button type="button" data-go="stats-du-mois" class="on">Le mois</button>
-      <button type="button" data-go="focus-evenements">Événements</button>
-      <button type="button" data-go="temps-forts">La saison</button>
-      <button type="button" data-go="analyse">Analyse détaillée</button>
+      <button type="button" data-page="mois" class="on">Le mois</button>
+      <button type="button" data-page="evt">Événements</button>
+      <button type="button" data-page="saison">Saison</button>
+      <button type="button" data-page="comparer">Comparer</button>
+      <button type="button" data-page="eff">Efficacité</button>
+      <button type="button" data-page="publics">Publics</button>
     </nav>
   </header>
   <main class="rp-main">
@@ -2032,6 +2053,42 @@ dash.calc('evt_lecons', {
     if (st.status === 'ok' && b) T.chart(b, st.data.map(r => ({ ...r })), { series: [{ key: 'total_vues', name: 'Pages vues', type: 'line', color: 'var(--tc-accent)' }], fmt: v => T.nf.format(v) });
     const fr = $('d-fresh');
     if (fr && ig.status === 'ok' && ig.data.length) fr.textContent = 'Dernier relevé : ' + T.mLong(ig.data.map(r => r.mois).sort().pop());
+  }
+
+  // Rubriques : une seule affichée à la fois
+  const main = document.querySelector('.rp-main'), navs = [...document.querySelectorAll('.rp-nav [data-page]')];
+  const PG = { 'stats-du-mois': 'mois', 'focus-evenements': 'evt', 'temps-forts': 'saison', 'comparateur': 'comparer', 'instagram': 'saison comparer eff publics', 'site': 'saison comparer eff publics' };
+  Object.entries(PG).forEach(([id, pg]) => { const e = $(id); if (e) e.dataset.pg = pg; });
+  document.querySelectorAll('.tc-view[data-view="perf"]').forEach(v => {
+    let g = 'saison';
+    [...v.children].forEach((c, i) => { if (c.querySelector(':scope > h2[id^="efficacite"]')) g = 'eff'; c.dataset.g = i === 0 ? 'cmp' : g; });
+  });
+  const redraw = () => { ['TCdraw', 'TCbilan', 'TCtf', 'TCfx'].forEach(f => { try { window[f] && window[f](); } catch (e) { console.error(e); } }); trend(); };
+  function go(page) {
+    main.dataset.page = page;
+    navs.forEach(b => b.classList.toggle('on', b.dataset.page === page));
+    const bilan = $('vue-bilan').getAttribute('aria-selected') === 'true';
+    if (page === 'publics' && !bilan) $('vue-bilan').click();
+    else if (page !== 'publics' && bilan) $('vue-perf').click();
+    redraw(); window.scrollTo(0, 0);
+  }
+  navs.forEach(b => b.addEventListener('click', () => go(b.dataset.page)));
+  main.dataset.page = 'mois';
+  // PRO A : synthèse, étapes, contenus
+  const pa = $('fx-pro_a');
+  if (pa) {
+    const E = [['.fx-banner', 'synth etapes contenus'], ['#fx-pa-kpis', 'synth'], ['.rp-story', 'etapes'], ['#c-fx-rencontres', 'etapes'], ['#fx-lessons', 'synth']];
+    E.forEach(([s, e]) => { const x = pa.querySelector(':scope > ' + s); if (x) x.dataset.e = e; });
+    const grids = pa.querySelectorAll(':scope > .tc-grid'); if (grids[0]) grids[0].dataset.e = 'synth'; if (grids[1]) grids[1].dataset.e = 'contenus';
+    const fm = $('c-fx-formats'); if (fm && grids[1]) grids[1].appendChild(fm);
+    const les = $('fx-lessons'), k = $('fx-pa-kpis'); if (les && k) k.after(les);
+    const seg = document.createElement('div'); seg.className = 'd-seg'; seg.setAttribute('role', 'tablist'); seg.dataset.e = 'synth etapes contenus';
+    [['synth', 'Synthèse'], ['etapes', 'Étapes et rencontres'], ['contenus', 'Contenus']].forEach(([id, lab], i) => {
+      const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'tab'); b.textContent = lab; b.setAttribute('aria-selected', String(i === 0));
+      b.addEventListener('click', () => { pa.dataset.sub = id; [...seg.children].forEach(c => c.setAttribute('aria-selected', String(c === b))); window.TCfx && window.TCfx(); });
+      seg.appendChild(b);
+    });
+    pa.querySelector('.fx-banner').after(seg); pa.dataset.sub = 'synth';
   }
   dash.onData(trend);
   document.querySelectorAll('.tc-tab').forEach(t => t.addEventListener('click', trend));
