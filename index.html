@@ -38,7 +38,7 @@ body { padding: 0 0 40px; }
 <script>
 /* Petit moteur de données : remplace celui de Claude. Charge data/*.json, calcule les indicateurs, redessine. */
 window.dash = (() => {
-  const SOURCES = ['instagram', 'site', 'evenements', 'ga_bilan', 'ga_engagement', 'ig_audience'];
+  const SOURCES = ['instagram', 'site', 'evenements', 'ga_bilan', 'ga_engagement', 'ig_audience', 'posts'];
   const res = {}, calcs = [], cbs = [];
   let loaded = false;
   let params = { mois_a: '2026-11', mois_b: '2025-11' };
@@ -405,6 +405,29 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
 .d-seg button:focus-visible { outline: 2px solid var(--tc-accent); outline-offset: 2px; }
 .rp-main { gap: var(--cds-gap-lg); }
 .tc .tc-chart { min-height: 220px; }
+
+.rp-main[data-page="posts"] > [data-pg]:not([data-pg~="posts"]) { display: none !important; }
+/* Portée des posts */
+.pp { display: flex; flex-direction: column; gap: var(--cds-gap-md); }
+.pp-body { display: flex; flex-direction: column; gap: 12px; }
+.pp-top { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 900px) { .pp-top { grid-template-columns: 1fr; } }
+.pp-best { background: var(--color-panel); border: 1px solid var(--color-border-line); border-left: 4px solid var(--tc-accent); border-radius: var(--cds-radius); padding: 22px 24px; display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 200px; }
+.pp-best .k { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--tc-accent); font-weight: 600; }
+.tc .pp-best .big { font-size: 64px; font-weight: 600; letter-spacing: -.03em; line-height: 1; color: var(--color-fg); }
+.pp-best .u { font-size: 15px; color: var(--color-fg-muted); }
+.tc .pp-best h3 { margin: 8px 0 0; font-size: 18px; font-weight: 600; line-height: 1.3; }
+.pp-best .m { font-size: 13px; color: var(--color-fg-muted); }
+.tc .pp-best .m b { color: var(--color-fg); font-weight: 600; }
+.tc .pp-best a { align-self: flex-start; margin-top: auto; font-size: 13px; font-weight: 500; color: var(--tc-accent); text-decoration: none; }
+.tc #pp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.tc #t-posts td.rk { color: var(--color-fg-muted); width: 2rem; }
+.tc #t-posts tr.best td { background: color-mix(in srgb, var(--tc-accent) 7%, transparent); font-weight: 600; }
+.pp-tag { font-size: 11px; font-weight: 500; padding: 2px 7px; border-radius: 5px; border: 1px solid var(--color-border-line); color: var(--color-fg-muted); }
+.pp-bar { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
+.pp-bar i { display: block; width: 120px; height: 6px; border-radius: 3px; background: var(--d-soft); overflow: hidden; }
+.pp-bar i b { display: block; height: 100%; border-radius: 3px; background: var(--tc-accent); }
+.pp-bar span { min-width: 4rem; text-align: right; }
 .tc .rp-mast { border-width: 0 0 1px; border-radius: 0; padding: 12px 32px 0; }
 .rp-main { padding: 24px 32px 0; }
 .tc { gap: 0; }
@@ -427,6 +450,7 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
     </div>
     <nav class="rp-nav" aria-label="Rubriques">
       <button type="button" data-page="mois" class="on">Le mois</button>
+      <button type="button" data-page="posts">Portée des posts</button>
       <button type="button" data-page="evt">Événements</button>
       <button type="button" data-page="saison">Saison</button>
       <button type="button" data-page="comparer">Comparer</button>
@@ -455,6 +479,30 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
       <div class="tc-card"><h3>Pages vues par mois</h3><p class="note">Site internet, d'après Google Analytics</p><div class="tc-chart dash-skeleton" id="ch-trend-site" data-source="site"></div></div>
       <ul class="mf-facts" id="mf-site-facts"></ul>
     </div>
+  </section>
+
+  <section class="pp" id="posts-portee" aria-labelledby="pp-title">
+    <div class="rp-hero-head">
+      <p class="rp-kick" id="pp-kick">Instagram · portée des posts</p>
+      <h2 class="rp-h" id="pp-title">Portée des posts</h2>
+      <p class="rp-lede" id="pp-lede">—</p>
+      <label class="mf-pick" for="sel-posts">Mois <select id="sel-posts" class="tc-sel a" data-source="posts"></select></label>
+    </div>
+    <div class="pp-body" data-for="instagram">
+      <div class="pp-top">
+        <article class="pp-best" id="pp-best" data-source="posts"></article>
+        <div class="tc-now" id="pp-kpis"></div>
+      </div>
+      <div class="tc-card" id="c-posts-all">
+        <h3>Tous les posts du mois</h3><p class="note">Classés par portée : le nombre de comptes différents qui ont vu chaque post.</p>
+        <div class="tc-scroll">
+          <table data-source="posts" data-row-key="url" id="t-posts">
+            <thead><tr><th>#</th><th class="txt" data-field="titre">Post</th><th class="txt" data-field="format">Format</th><th data-field="date">Date</th><th data-field="vues">Vues</th><th data-field="likes">Likes</th><th data-field="portee">Portée</th></tr></thead><tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <p class="tc-sub" data-for="site" hidden>La portée des posts concerne Instagram. Choisis « Instagram &amp; Facebook » en haut à droite pour l'afficher.</p>
   </section>
 
   <section class="fx" id="focus-evenements" aria-labelledby="fx-title">
@@ -2057,13 +2105,13 @@ dash.calc('evt_lecons', {
 
   // Rubriques : une seule affichée à la fois
   const main = document.querySelector('.rp-main'), navs = [...document.querySelectorAll('.rp-nav [data-page]')];
-  const PG = { 'stats-du-mois': 'mois', 'focus-evenements': 'evt', 'temps-forts': 'saison', 'comparateur': 'comparer', 'instagram': 'saison comparer eff publics', 'site': 'saison comparer eff publics' };
+  const PG = { 'posts-portee': 'posts', 'stats-du-mois': 'mois', 'focus-evenements': 'evt', 'temps-forts': 'saison', 'comparateur': 'comparer', 'instagram': 'saison comparer eff publics', 'site': 'saison comparer eff publics' };
   Object.entries(PG).forEach(([id, pg]) => { const e = $(id); if (e) e.dataset.pg = pg; });
   document.querySelectorAll('.tc-view[data-view="perf"]').forEach(v => {
     let g = 'saison';
     [...v.children].forEach((c, i) => { if (c.querySelector(':scope > h2[id^="efficacite"]')) g = 'eff'; c.dataset.g = i === 0 ? 'cmp' : g; });
   });
-  const redraw = () => { ['TCdraw', 'TCbilan', 'TCtf', 'TCfx'].forEach(f => { try { window[f] && window[f](); } catch (e) { console.error(e); } }); trend(); };
+  const redraw = () => { ['TCdraw', 'TCbilan', 'TCtf', 'TCfx'].forEach(f => { try { window[f] && window[f](); } catch (e) { console.error(e); } }); trend(); posts(); };
   function go(page) {
     main.dataset.page = page;
     navs.forEach(b => b.classList.toggle('on', b.dataset.page === page));
@@ -2090,6 +2138,57 @@ dash.calc('evt_lecons', {
     });
     pa.querySelector('.fx-banner').after(seg); pa.dataset.sub = 'synth';
   }
+
+  // Portée des posts : tous les posts d'un mois, le meilleur en grand
+  const MS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const dS = s => { const [, m, d] = s.split('-'); return (+d === 1 ? '1er' : +d) + ' ' + MS[+m - 1]; };
+  const mkp = (tag, field, url, text, cls) => { const e = document.createElement(tag); e.setAttribute('data-source', 'posts'); e.setAttribute('data-field', field); e.setAttribute('data-where', 'url=' + encodeURIComponent(url)); e.textContent = text; if (cls) e.className = cls; return e; };
+  const pname = p => p.titre || (p.format + ' du ' + dS(p.date));
+  const plink = (p, text) => { const a = document.createElement('a'); a.textContent = text; if (/^https:\/\/www\.instagram\.com\//.test(p.url)) { a.href = p.url; a.target = '_blank'; a.rel = 'noopener'; } return a; };
+  const selP = $('sel-posts');
+  if (selP) selP.addEventListener('change', () => dash.setParams({ mois_posts: selP.value }));
+  function posts() {
+    const d = dash.data('posts'), best = $('pp-best'), kp = $('pp-kpis'), tb = $('t-posts') && $('t-posts').querySelector('tbody');
+    if (!best || !tb) return;
+    best.classList.toggle('dash-skeleton', d.status === 'loading');
+    if (d.status !== 'ok') { best.replaceChildren(); kp.replaceChildren(); tb.replaceChildren(); if (d.status === 'error') T.fail(best); return; }
+    const ms = [...new Set(d.data.map(r => r.mois))].sort();
+    const pr = dash.params(); let m = pr.mois_posts || pr.mois_focus; if (!ms.includes(m)) m = ms[ms.length - 1];
+    selP.replaceChildren(...ms.slice().reverse().map(x => new Option(T.mLong(x), x))); selP.value = m;
+    const rows = d.data.filter(r => r.mois === m).sort((a, b) => b.portee - a.portee), b = rows[0];
+    const sum = rows.reduce((a, r) => a + r.portee, 0), avg = Math.round(sum / rows.length);
+    const all = d.data.slice().sort((a, c) => c.portee - a.portee), rankAll = all.findIndex(r => r.url === b.url) + 1;
+    $('pp-title').textContent = 'Portée des posts : ' + T.mLong(m);
+    const lede = $('pp-lede'); lede.replaceChildren();
+    lede.append(rows.length + ' posts publiés. Le meilleur a touché ', mkp('b', 'portee', b.url, T.nf.format(b.portee) + ' comptes'), ', soit × ' + (b.portee / avg).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' la moyenne du mois.');
+    best.replaceChildren();
+    const k = document.createElement('span'); k.className = 'k'; k.textContent = 'Meilleur post du mois'; best.appendChild(k);
+    best.appendChild(mkp('span', 'portee', b.url, T.nf.format(b.portee), 'big'));
+    const u = document.createElement('span'); u.className = 'u'; u.textContent = 'comptes touchés' + (rankAll <= 10 ? ' · ' + (rankAll === 1 ? 'record' : rankAll + 'e meilleure portée') + ' depuis septembre 2025' : ''); best.appendChild(u);
+    const h = document.createElement('h3'); h.textContent = pname(b); best.appendChild(h);
+    const mt = document.createElement('span'); mt.className = 'm';
+    mt.append(b.format + ' · ' + dS(b.date) + ' · ', mkp('b', 'vues', b.url, T.nf.format(b.vues)), ' vues · ', mkp('b', 'likes', b.url, T.nf.format(b.likes)), ' likes'); best.appendChild(mt);
+    best.appendChild(plink(b, 'Voir sur Instagram ↗'));
+    kp.replaceChildren();
+    const tile = (lab, val, sub) => { const t = document.createElement('div'); t.className = 'tc-nt'; const l = document.createElement('span'); l.className = 'lab'; l.textContent = lab; const v = document.createElement('span'); v.className = 'val'; v.textContent = val; const s = document.createElement('span'); s.className = 'vs'; s.textContent = sub; t.append(l, v, s); kp.appendChild(t); };
+    const med = rows.slice().sort((a, c) => a.portee - c.portee)[Math.floor((rows.length - 1) / 2)].portee;
+    tile('Posts publiés', T.nf.format(rows.length), 'dont ' + rows.filter(r => r.format === 'Reel').length + ' reels');
+    tile('Portée moyenne par post', T.nf.format(avg), 'comptes touchés');
+    tile('Portée médiane', T.nf.format(med), 'un post sur deux fait mieux');
+    tile('Portée additionnée', T.big(sum), 'un même compte peut compter plusieurs fois');
+    tb.replaceChildren(...rows.map((p, i) => {
+      const tr = document.createElement('tr'); tr.dataset.key = p.url; if (i === 0) tr.className = 'best';
+      const td = (c, cls) => { const x = document.createElement('td'); if (cls) x.className = cls; if (typeof c === 'string') x.textContent = c; else x.appendChild(c); tr.appendChild(x); return x; };
+      td(String(i + 1), 'rk');
+      const a = plink(p, pname(p)); a.className = 'tc-plink'; td(a, 'txt');
+      const tg = document.createElement('span'); tg.className = 'pp-tag'; tg.textContent = p.format; td(tg, 'txt');
+      td(dS(p.date)); td(T.nf.format(p.vues)); td(T.nf.format(p.likes));
+      const bar = document.createElement('div'); bar.className = 'pp-bar'; const tr2 = document.createElement('i'), f = document.createElement('b'); f.style.width = Math.max(2, 100 * p.portee / b.portee) + '%'; tr2.appendChild(f);
+      bar.append(tr2, mkp('span', 'portee', p.url, T.nf.format(p.portee))); td(bar);
+      return tr;
+    }));
+  }
+  dash.onData(posts);
   dash.onData(trend);
   document.querySelectorAll('.tc-tab').forEach(t => t.addEventListener('click', trend));
 })();
