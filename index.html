@@ -507,7 +507,7 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
 
   <section class="fx" id="focus-evenements" aria-labelledby="fx-title">
     <div class="fx-head">
-      <div><h2 class="tc-sec" id="fx-title">Focus événements</h2><p class="tc-sub">Les deux temps forts de la saison sur Instagram, jour par jour</p></div>
+      <div><h2 class="tc-sec" id="fx-title">Focus événements</h2><p class="tc-sub">Les deux temps forts de la saison, jour par jour. PRO A : Instagram + Facebook. Open 2025 : Instagram seul.</p></div>
       <div class="fx-tabs" role="tablist" aria-label="Événement">
         <button class="fx-tab" role="tab" id="fx-tab-pro_a" data-evt="pro_a" aria-selected="true" type="button">PRO A 2027</button>
         <button class="fx-tab" role="tab" id="fx-tab-open" data-evt="open" aria-selected="false" type="button">Open des 10/12</button>
@@ -529,7 +529,7 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
         <div id="fx-weeks" class="rp-weeks dash-skeleton" data-source="evt_semaines"></div>
       </div>
       <div class="tc-grid">
-        <div class="tc-card fx-wide" id="c-fx-jours"><h3>Vues Instagram jour par jour</h3><p class="note">Les rencontres sont marquées sous les barres : orange plein à domicile, contour à l'extérieur, trophée pour la finale.</p><div class="tc-chart dash-skeleton" id="ch-fx-pa" data-source="evenements"></div></div>
+        <div class="tc-card fx-wide" id="c-fx-jours"><h3>Vues jour par jour, Instagram + Facebook</h3><p class="note">Les rencontres sont marquées sous les barres : orange plein à domicile, contour à l'extérieur, trophée pour la finale.</p><div class="tc-chart dash-skeleton" id="ch-fx-pa" data-source="evenements"></div></div>
         <div class="tc-card" id="c-fx-abo"><h3>Nouveaux abonnés par jour</h3><p class="note">Instagram ne donne ce détail que pour les 30 derniers jours (depuis le 15 novembre).</p><div class="tc-chart dash-skeleton" id="ch-fx-abo" data-source="evenements"></div></div>
         <div class="tc-card" id="c-fx-formats"><h3>Vidéos ou photos ?</h3><p class="note">Vues moyennes par contenu lié à la PRO A, selon le format</p><div class="tb-hbars dash-skeleton" id="hb-fx-formats" data-source="evt_formats"></div></div>
       </div>
@@ -1690,11 +1690,12 @@ dash.calc('ig_aud_kpi', {
 <script>
 dash.calc('evt_kpi', {
   title: 'Chiffres clés des événements',
-  description: 'Par événement : vues cumulées sur la période, moyenne par jour, rapport à un jour normal (moyenne de sept.-oct. 2026), contenus liés, likes, abonnements et désabonnements, jour le plus vu.',
+  description: 'Par événement : vues cumulées sur la période (Instagram + Facebook pour la PRO A), moyenne par jour, rapport à un jour normal (moyenne de sept.-oct. 2026, Instagram + Facebook), contenus liés, likes, abonnements et désabonnements, jour le plus vu.',
   inputs: ['evenements', 'instagram'],
   fn: (evenements, instagram) => {
     const base = ['2026-09', '2026-10'].map(m => instagram.find(r => r.mois === m)).filter(Boolean);
-    const baseJour = base.reduce((a, r) => a + r.impressions, 0) / 61;
+    const pp = evenements.find(r => r.evt === 'pro_a' && r.bloc === 'periode') || {};
+    const baseJour = (base.reduce((a, r) => a + r.impressions, 0) + (pp.fb_sept || 0) + (pp.fb_oct || 0)) / 61;
     return ['pro_a', 'open_2025'].map(evt => {
       const j = evenements.filter(r => r.evt === evt && r.bloc === 'jour');
       const p = evenements.filter(r => r.evt === evt && r.bloc === 'post' && r.lie);
@@ -1903,7 +1904,7 @@ dash.calc('evt_matches', {
 <script>
 dash.calc('evt_semaines', {
   title: 'PRO A : la campagne semaine après semaine',
-  description: 'Vues Instagram, part des vues de la période, abonnés gagnés (connus depuis le 15 novembre), rencontres, contenus PRO A publiés et contenu le plus vu, pour chaque étape de la campagne.',
+  description: 'Vues Instagram + Facebook, part des vues de la période, abonnés gagnés (connus depuis le 15 novembre), rencontres, contenus PRO A publiés et contenu le plus vu, pour chaque étape de la campagne.',
   inputs: ['evenements'],
   fn: (evenements) => {
     const P = [
@@ -1939,12 +1940,13 @@ dash.calc('evt_lecons', {
     const domDays = dom.map(r => j.find(x => x.date === r.date)).filter(Boolean);
     const pic = j.reduce((a, r) => (r.vues > a.vues ? r : a), j[0]);
     const oct = instagram.find(r => r.mois === '2026-10');
+    const per = evenements.find(r => r.evt === 'pro_a' && r.bloc === 'periode') || {};
     return [{ id: 'pro_a',
       likes_reel: Math.round(avg(p.filter(r => r.format === 'Reel'), 'likes')),
       likes_photo: Math.round(avg(p.filter(r => r.format === 'Photo'), 'likes')),
       vues_dom: Math.round(avg(domDays, 'vues')), n_dom: domDays.length,
-      vues_normal: base.length === 2 ? Math.round(base.reduce((a, r) => a + r.impressions, 0) / 61) : null,
-      pic_date: pic.date, pic_vues: pic.vues, vues_oct: oct ? oct.impressions : null }];
+      vues_normal: base.length === 2 ? Math.round((base.reduce((a, r) => a + r.impressions, 0) + (per.fb_sept || 0) + (per.fb_oct || 0)) / 61) : null,
+      pic_date: pic.date, pic_vues: pic.vues, vues_oct: oct ? oct.impressions + (per.fb_oct || 0) : null }];
   }
 });
 
