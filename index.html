@@ -38,7 +38,7 @@ body { padding: 0 0 40px; }
 <script>
 /* Petit moteur de données : remplace celui de Claude. Charge data/*.json, calcule les indicateurs, redessine. */
 window.dash = (() => {
-  const SOURCES = ['instagram', 'site', 'evenements', 'ga_bilan', 'ga_engagement', 'ig_audience', 'posts', 'thumbs', 'web_pages'];
+  const SOURCES = ['instagram', 'site', 'evenements', 'ga_bilan', 'ga_engagement', 'ig_audience', 'posts', 'thumbs', 'web_pages', 'articles'];
   const res = {}, calcs = [], cbs = [];
   let loaded = false;
   let params = { mois_a: '2026-11', mois_b: '2025-11' };
@@ -460,6 +460,7 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
 @media (max-width: 1100px) { .tp-row5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .tp-row5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .tp-im.wide { aspect-ratio: 16 / 9; }
+.mf-block > #c-mf-pages, .mf-block > #c-mf-arts { grid-column: 1 / -1; }
 .tc .rp-mast { border-width: 0 0 1px; border-radius: 0; padding: 12px 32px 0; }
 .rp-main { padding: 24px 32px 0; }
 .tc { gap: 0; }
@@ -512,6 +513,7 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
       <div class="tc-card"><h3>Pages vues par mois</h3><p class="note">Site internet, d'après Google Analytics</p><div class="tc-chart dash-skeleton" id="ch-trend-site" data-source="site"></div></div>
       <ul class="mf-facts" id="mf-site-facts"></ul>
       <div class="tc-card" id="c-mf-pages"><h3>Top 5 des pages du mois</h3><p class="note">Pages vues et visiteurs d'après Google Analytics. Clique sur une page pour l'ouvrir sur tcbb.org.</p><div class="tp-row5" id="mf-pages" data-source="site"></div></div>
+      <div class="tc-card" id="c-mf-arts"><h3>Articles les plus lus du mois</h3><p class="note" id="mf-arts-n">—</p><div class="tp-row5" id="mf-arts" data-source="articles"></div></div>
     </div>
   </section>
 
@@ -2355,6 +2357,42 @@ dash.calc('evt_lecons', {
       out.push(a);
     }
     box.replaceChildren(...out);
+  }
+  dash.onData(draw);
+  const sf = $('sel-focus'); if (sf) sf.addEventListener('change', () => setTimeout(draw, 0));
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.tc-tab, [data-page], .mf-months button, #tab-site, #tab-ig')) setTimeout(draw, 0); });
+})();
+</script>
+<script>
+/* Articles les plus lus du mois (rubrique Actualités de tcbb.org), d'après Google Analytics. */
+(() => {
+  const $ = id => document.getElementById(id);
+  const nf = new Intl.NumberFormat('fr-FR');
+  const MS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const dS = s => { const [y, m, d] = s.split('-'); return (+d === 1 ? '1er' : +d) + ' ' + MS[+m - 1] + ' ' + y; };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  function draw() {
+    const box = $('mf-arts'); if (!box) return;
+    const d = dash.data('articles');
+    if (d.status !== 'ok') { box.replaceChildren(); return; }
+    const ms = [...new Set(d.data.map(r => r.mois))].sort();
+    let m = ($('sel-focus') && $('sel-focus').value) || dash.params().mois_focus;
+    const rows = d.data.filter(r => r.mois === m).sort((a, b) => a.rang - b.rang);
+    $('mf-arts-n').textContent = rows.length ? 'Les articles de la rubrique Actualités les plus lus ce mois-ci, d\'après Google Analytics (pages vues). Clique sur un article pour l\'ouvrir.' : 'Pas de données d\'articles pour ce mois.';
+    box.replaceChildren(...rows.map(r => {
+      const ok = /^https:\/\/www\.tcbb\.org\//.test(r.url);
+      const a = el(ok ? 'a' : 'div', 'tp wp');
+      if (ok) { a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; a.title = 'Ouvrir l\'article'; }
+      const im = el('span', 'tp-im wide');
+      if (r.img) { const i = el('img'); i.loading = 'lazy'; i.alt = ''; i.src = r.img; im.appendChild(i); } else im.classList.add('none');
+      im.appendChild(el('span', 'tp-rk', '#' + r.rang));
+      const ov = el('span', 'tp-ov'); ov.append(el('b', null, nf.format(r.vues)), el('span', null, 'vues')); im.appendChild(ov);
+      a.appendChild(im);
+      a.appendChild(el('span', 'tp-t', r.titre));
+      const mm = el('span', 'tp-m'); mm.append(el('b', null, nf.format(r.visiteurs)), ' visiteurs'); a.appendChild(mm);
+      a.appendChild(el('span', 'tp-d', 'Publié le ' + dS(r.date_pub)));
+      return a;
+    }));
   }
   dash.onData(draw);
   const sf = $('sel-focus'); if (sf) sf.addEventListener('change', () => setTimeout(draw, 0));
