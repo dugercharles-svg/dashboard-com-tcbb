@@ -2443,7 +2443,8 @@ dash.calc('evt_lecons', {
   function draw() {
     const box = $('fxs-chart'); if (!box) return;
     const d = dash.data('evt_site'); if (d.status !== 'ok') return;
-    const ev = d.data.find(x => x.evt === cur); if (!ev) return;
+    const R = d.data.filter(x => x.evt === cur), info = R.find(x => x.bloc === 'info'); if (!info) return;
+    const ev = { total: info.total, total_evt: info.total_evt, base_jour: info.base_jour, jours: R.filter(x => x.bloc === 'jour').sort((a, b) => a.date < b.date ? -1 : 1), top: R.filter(x => x.bloc === 'top').sort((a, b) => a.rang - b.rang) };
     const evd = dash.data('evenements'), rc = evd.status === 'ok' ? evd.data.filter(r => r.evt === cur && r.bloc === 'rencontre') : [];
     const match = new Map(rc.map(r => [r.date, r]));
     const J = ev.jours, n = J.length, avg = ev.total / n, max = Math.max(...J.map(j => j.vues));
