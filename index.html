@@ -38,7 +38,7 @@ body { padding: 0 0 40px; }
 <script>
 /* Petit moteur de données : remplace celui de Claude. Charge data/*.json, calcule les indicateurs, redessine. */
 window.dash = (() => {
-  const SOURCES = ['instagram', 'site', 'evenements', 'ga_bilan', 'ga_engagement', 'ig_audience', 'posts', 'thumbs', 'web_pages', 'articles'];
+  const SOURCES = ['instagram', 'site', 'evenements', 'ga_bilan', 'ga_engagement', 'ig_audience', 'posts', 'thumbs', 'web_pages', 'articles', 'evt_site'];
   const res = {}, calcs = [], cbs = [];
   let loaded = false;
   let params = { mois_a: '2026-11', mois_b: '2025-11' };
@@ -461,6 +461,24 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
 @media (max-width: 640px) { .tp-row5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .tp-im.wide { aspect-ratio: 16 / 9; }
 .mf-block > #c-mf-pages, .mf-block > #c-mf-arts { grid-column: 1 / -1; }
+/* Événements, version site */
+.fxs { display: flex; flex-direction: column; gap: 16px; }
+.fxs-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.fxs-per { margin: 0; font-size: 13px; color: var(--color-fg-muted); }
+.fxs-k { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 900px) { .fxs-k { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.fxs-chart { display: flex; align-items: flex-end; gap: 3px; height: 240px; padding-top: 8px; }
+.fxs-chart .c { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; position: relative; }
+.fxs-chart .c i { display: block; background: var(--cds-chart-muted, #DDD9D3); border-radius: 2px 2px 0 0; }
+.fxs-chart .c b { display: block; background: var(--tc-accent); }
+.fxs-chart .c.mx i { border-radius: 2px 2px 0 0; }
+.fxs-chart .c:hover i, .fxs-chart .c:hover b { filter: brightness(.9); }
+.fxs-axis { display: flex; gap: 3px; margin-top: 6px; }
+.fxs-axis span { flex: 1 1 0; min-width: 0; font-size: 10px; color: var(--color-fg-muted); text-align: center; white-space: nowrap; overflow: visible; }
+.fxs-axis span.m::before { content: ''; display: block; width: 6px; height: 6px; border-radius: 50%; background: var(--tc-accent); margin: 0 auto 3px; }
+.fxs-axis span.m.x::before { background: transparent; border: 1.5px solid var(--tc-accent); width: 4px; height: 4px; }
+.fxs-tip { position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); background: #1C1917; color: #fff; font-size: 11px; padding: 4px 7px; border-radius: 6px; white-space: nowrap; pointer-events: none; display: none; z-index: 3; }
+.fxs-chart .c:hover .fxs-tip { display: block; }
 .tc .rp-mast { border-width: 0 0 1px; border-radius: 0; padding: 12px 32px 0; }
 .rp-main { padding: 24px 32px 0; }
 .tc { gap: 0; }
@@ -483,7 +501,7 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
     </div>
     <nav class="rp-nav" aria-label="Rubriques">
       <button type="button" data-page="mois" class="on">Le mois</button>
-      <button type="button" data-page="posts">Portée des posts</button>
+      <button type="button" data-page="posts" data-for="instagram">Portée des posts</button>
       <button type="button" data-page="evt">Événements</button>
       <button type="button" data-page="saison">Saison</button>
       <button type="button" data-page="comparer">Comparer</button>
@@ -545,7 +563,18 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
     <p class="tc-sub" data-for="site" hidden>La portée des posts concerne Instagram. Choisis « Instagram &amp; Facebook » en haut à droite pour l'afficher.</p>
   </section>
 
-  <section class="fx" id="focus-evenements" aria-labelledby="fx-title">
+  <section class="fxs" id="focus-evt-site" data-pg="evt" data-for="site" aria-labelledby="fxs-title" hidden>
+    <div class="fxs-head">
+      <div><h2 class="rp-h" id="fxs-title">Focus événements : le site internet</h2><p class="rp-lede">Les deux temps forts de la saison sur tcbb.org, jour par jour, d'après Google Analytics (pages vues).</p></div>
+      <div class="d-seg" id="fxs-seg"><button type="button" data-e="pro_a" aria-selected="true">PRO A 2027</button><button type="button" data-e="open_2025" aria-selected="false">Open des 10/12</button></div>
+    </div>
+    <p class="fxs-per" id="fxs-per">—</p>
+    <div class="tc-now fxs-k" id="fxs-kpis" data-source="evt_site"></div>
+    <div class="tc-card"><h3>Pages vues par jour sur tcbb.org</h3><p class="note">En orange : les pages de l'événement (page dédiée et articles). En gris : le reste du site. Un point sous la barre marque un jour de match.</p><div class="fxs-chart" id="fxs-chart"></div><div class="fxs-axis" id="fxs-axis"></div></div>
+    <div class="tc-card"><h3>Pages et articles de l'événement les plus vus</h3><p class="note">Sur toute la période. Clique sur une carte pour ouvrir la page.</p><div class="tp-row5" id="fxs-top"></div></div>
+  </section>
+
+  <section class="fx" id="focus-evenements" data-for="instagram" aria-labelledby="fx-title">
     <div class="fx-head">
       <div><h2 class="tc-sec" id="fx-title">Focus événements</h2><p class="tc-sub">Les deux temps forts de la saison, jour par jour. Vues Instagram + Facebook.</p></div>
       <div class="fx-tabs" role="tablist" aria-label="Événement">
@@ -2397,6 +2426,61 @@ dash.calc('evt_lecons', {
   dash.onData(draw);
   const sf = $('sel-focus'); if (sf) sf.addEventListener('change', () => setTimeout(draw, 0));
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.tc-tab, [data-page], .mf-months button, #tab-site, #tab-ig')) setTimeout(draw, 0); });
+})();
+</script>
+<script>
+/* Événements, version site internet : pages vues par jour (Google Analytics), part des pages de l'événement, top pages avec photos. */
+(() => {
+  const $ = id => document.getElementById(id);
+  const nf = new Intl.NumberFormat('fr-FR');
+  const MS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const JS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+  const dd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const dL = s => { const x = dd(s); return JS[x.getDay()] + ' ' + (x.getDate() === 1 ? '1er' : x.getDate()) + ' ' + MS[x.getMonth()]; };
+  const dN = s => { const x = dd(s); return x.getDate() + '/' + (x.getMonth() + 1); };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  let cur = 'pro_a';
+  function draw() {
+    const box = $('fxs-chart'); if (!box) return;
+    const d = dash.data('evt_site'); if (d.status !== 'ok') return;
+    const ev = d.data.find(x => x.evt === cur); if (!ev) return;
+    const evd = dash.data('evenements'), rc = evd.status === 'ok' ? evd.data.filter(r => r.evt === cur && r.bloc === 'rencontre') : [];
+    const match = new Map(rc.map(r => [r.date, r]));
+    const J = ev.jours, n = J.length, avg = ev.total / n, max = Math.max(...J.map(j => j.vues));
+    const pk = J.reduce((a, j) => j.vues > a.vues ? j : a, J[0]);
+    $('fxs-per').textContent = 'Période suivie : du ' + dL(J[0].date) + ' au ' + dL(J[n - 1].date) + ' (' + n + ' jours)' + (cur === 'pro_a' ? ', données jusqu\'au 14 décembre.' : '.') + ' Un jour normal : ' + nf.format(Math.round(ev.base_jour)) + ' pages vues (moyenne des 4 semaines précédentes).';
+    const k = $('fxs-kpis'); k.replaceChildren();
+    const tile = (lab, val, sub) => { const t = el('div', 'tc-nt'); t.append(el('span', 'lab', lab), el('span', 'val', val), el('span', 'vs', sub)); k.appendChild(t); };
+    tile('Pages vues sur la période', nf.format(ev.total), 'soit × ' + (avg / ev.base_jour).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' un jour normal en moyenne');
+    tile('Pages de l\'événement', nf.format(ev.total_evt), Math.round(100 * ev.total_evt / ev.total) + ' % des pages vues du site sur la période');
+    tile('Jour le plus vu', nf.format(pk.vues) + ' vues', dL(pk.date) + (match.has(pk.date) ? ' (' + match.get(pk.date).label + ')' : ''));
+    tile('Moyenne par jour', nf.format(Math.round(avg)), 'pages vues, tout le site');
+    box.replaceChildren(...J.map(j => {
+      const c = el('div', 'c');
+      const tip = el('span', 'fxs-tip', dL(j.date) + ' : ' + nf.format(j.vues) + ' vues, dont ' + nf.format(j.vues_evt) + ' sur l\'événement' + (match.has(j.date) ? ' · ' + match.get(j.date).label : ''));
+      const g = el('i'); g.style.height = (100 * (j.vues - j.vues_evt) / max) + '%';
+      const o = el('b'); o.style.height = (100 * j.vues_evt / max) + '%';
+      c.append(tip, g, o); return c;
+    }));
+    const ax = $('fxs-axis'); const step = Math.ceil(n / 15);
+    ax.replaceChildren(...J.map((j, i) => { const m = match.get(j.date); const s = el('span', m ? 'm' + (m.lieu === 'Extérieur' ? ' x' : '') : '', (i % step === 0 || m) ? dN(j.date) : ''); return s; }));
+    $('fxs-top').replaceChildren(...ev.top.map((p, i) => {
+      const ok = /^https:\/\/www\.tcbb\.org\//.test(p.url);
+      const a = el(ok ? 'a' : 'div', 'tp wp'); if (ok) { a.href = p.url; a.target = '_blank'; a.rel = 'noopener'; }
+      const im = el('span', 'tp-im wide');
+      if (p.img) { const x = el('img'); x.loading = 'lazy'; x.alt = ''; x.src = p.img; im.appendChild(x); } else im.classList.add('none');
+      im.appendChild(el('span', 'tp-rk', '#' + (i + 1)));
+      const ov = el('span', 'tp-ov'); ov.append(el('b', null, nf.format(p.vues)), el('span', null, 'vues')); im.appendChild(ov);
+      a.append(im, el('span', 'tp-t', p.titre));
+      return a;
+    }));
+  }
+  const seg = $('fxs-seg');
+  if (seg) seg.addEventListener('click', e => { const b = e.target.closest('button[data-e]'); if (!b) return; cur = b.dataset.e; seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-selected', String(x === b))); draw(); });
+  dash.onData(draw);
+  // Onglet « Portée des posts » réservé à Instagram : en passant au site, on revient au mois.
+  const ts = $('tab-site');
+  if (ts) ts.addEventListener('click', () => { const m = document.querySelector('.rp-main'); if (m && m.dataset.page === 'posts') { const b = document.querySelector('.rp-nav [data-page="mois"]'); if (b) b.click(); } });
 })();
 </script>
 
