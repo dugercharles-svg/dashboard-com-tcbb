@@ -524,6 +524,40 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
   .tc .rp-mast .rp-nav { flex: 1 1 auto; }
   .tc .rp-canal .tc-tab { font-size: 11.5px; padding-inline: 4px; line-height: 1.2; }
 }
+/* En-tête du mois (H1) */
+.tc .h1-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 20px; padding: 24px 28px 20px; box-shadow: 0 1px 2px rgba(17, 17, 16, .04); display: flex; flex-direction: column; gap: 18px; }
+.tc .h1-top { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
+.tc .h1-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.tc .h1-chip { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--color-border-line); color: var(--color-fg-muted); }
+.tc .h1-chip.live { color: var(--tc-accent); font-weight: 600; border-color: color-mix(in srgb, var(--tc-accent) 30%, transparent); background: color-mix(in srgb, var(--tc-accent) 8%, var(--color-panel)); }
+.tc .h1-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--tc-accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tc-accent) 20%, transparent); animation: h1p 2s ease-in-out infinite; }
+@keyframes h1p { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--tc-accent) 6%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .tc .h1-chip i { animation: none; } }
+.tc .h1-picker { display: flex; align-items: center; gap: 2px; border: 1px solid var(--color-border-line); border-radius: 999px; padding: 3px; max-width: min(100%, 560px); min-width: 0; }
+.tc .h1-arw { appearance: none; border: 0; background: none; color: var(--color-fg-muted); font: inherit; font-size: 16px; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; flex: none; }
+.tc .h1-arw:hover { background: color-mix(in srgb, var(--color-fg) 6%, transparent); color: var(--color-fg); }
+.tc .h1-months { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; scroll-behavior: smooth; min-width: 0; }
+.tc .h1-months::-webkit-scrollbar { display: none; }
+.tc .h1-months button { appearance: none; border: 0; background: none; font: inherit; font-size: 13px; color: var(--color-fg-muted); padding: 6px 12px; border-radius: 999px; cursor: pointer; white-space: nowrap; flex: none; }
+.tc .h1-months button .y { margin-left: 3px; font-size: 11px; opacity: .7; }
+.tc .h1-months button:hover { color: var(--color-fg); }
+.tc .h1-months button[aria-pressed="true"] { background: var(--color-fg); color: var(--color-panel); font-weight: 600; }
+.tc .h1-picker .mf-pick { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.tc .h1-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 32px; align-items: end; }
+.tc .h1-lab { margin: 0; font-size: 15px; font-weight: 500; color: var(--color-fg-muted); }
+.tc .h1-big { font-size: clamp(52px, 6vw, 84px); font-weight: 800; line-height: .95; letter-spacing: -.04em; font-variant-numeric: tabular-nums; margin-top: 8px; color: var(--color-fg); }
+.tc .h1-tail { margin: 10px 0 0; font-size: 20px; font-weight: 500; color: var(--color-fg-muted); letter-spacing: -.01em; }
+.tc .h1-stats { display: flex; }
+.tc .h1-stats > div { padding: 0 22px; border-left: 1px solid var(--color-border-line); display: flex; flex-direction: column; gap: 4px; }
+.tc .h1-stats b { font-size: 30px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--color-fg); }
+.tc .h1-stats span { font-size: 13px; color: var(--color-fg-muted); }
+.tc .h1-pl { display: flex; justify-content: space-between; font-size: 12px; color: var(--color-fg-muted); margin-bottom: 8px; }
+.tc .h1-track { height: 8px; border-radius: 99px; background: color-mix(in srgb, var(--color-fg) 7%, transparent); overflow: hidden; }
+.tc .h1-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--tc-accent-2), var(--tc-accent)); }
+.tc .h1-cmp { margin: 0; font-size: 13px; color: var(--color-fg-muted); }
+.tc .h1-cmp b.up { color: var(--color-ok); } .tc .h1-cmp b.down { color: var(--color-bad); }
+.tc .h1-cmp:empty { display: none; }
+@media (max-width: 900px) { .tc .h1-main { grid-template-columns: 1fr; } .tc .h1-stats > div:first-child { padding-left: 0; border-left: 0; } }
 .tc .rp-mast { border-width: 0 0 1px; border-radius: 0; padding: 12px 32px 0; }
 .rp-main { padding: 24px 32px 0; }
 .tc { gap: 0; }
@@ -558,12 +592,19 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
 
 
   <section class="mf rp-hero" id="stats-du-mois" aria-labelledby="mf-title">
-    <div class="rp-hero-head">
-      <p class="rp-kick" id="mf-kick">—</p>
-      <h2 class="rp-h" id="mf-title">Stats du mois</h2>
-      <p class="rp-lede" id="mf-lede">—</p>
-      <p class="tc-sub" id="mf-sub">—</p>
-      <label class="mf-pick" for="sel-focus">Mois <select id="sel-focus" class="tc-sel a" data-source="instagram"></select></label>
+    <div class="h1-card" id="h1-card">
+      <div class="h1-top">
+        <div class="h1-chips"><span class="h1-chip" id="h1-badge">—</span><span class="h1-chip" id="h1-canal">Instagram &amp; Facebook</span></div>
+        <div class="h1-picker"><button type="button" class="h1-arw" id="h1-prev" aria-label="Mois précédent">‹</button><div class="h1-months" id="rp-months"></div><button type="button" class="h1-arw" id="h1-next" aria-label="Mois suivant">›</button>
+          <label class="mf-pick" for="sel-focus"><span>Mois</span> <select id="sel-focus" class="tc-sel a" data-source="instagram"></select></label></div>
+      </div>
+      <div class="h1-main">
+        <div class="h1-l"><p class="h1-lab" id="h1-lab">—</p><div class="h1-big" id="h1-big">—</div><h2 class="h1-tail" id="mf-title">Stats du mois</h2></div>
+        <div class="h1-stats" id="h1-stats"></div>
+      </div>
+      <div class="h1-prog" id="h1-prog" hidden><div class="h1-pl"><span id="h1-prog-l">—</span><span id="h1-prog-r">—</span></div><div class="h1-track"><div class="h1-fill" id="h1-bar"></div></div></div>
+      <p class="h1-cmp" id="h1-cmp"></p>
+      <p class="rp-kick" id="mf-kick" hidden>—</p><p class="rp-lede" id="mf-lede" hidden>—</p><p class="tc-sub" id="mf-sub" hidden>—</p>
     </div>
     <div class="mf-block" data-for="instagram">
       <div class="tc-now" id="mf-ig"></div>
@@ -2116,12 +2157,13 @@ dash.calc('evt_lecons', {
     const n1 = (+m.slice(0, 4) - 1) + m.slice(4);
     if (!site) {
       const r = find(ig, m); if (!r) { h.textContent = '—'; return; }
-      h.appendChild(mk('span', 'instagram', 'impressions', 'mois=' + m, T.nf.format(r.impressions)));
-      let tail = ' vues.';
-      if (partial) tail += ' Et le mois n’est pas fini.';
-      else if (rr && rr.ig_vues_rang === 1) tail += ' Le mois le plus regardé depuis le début du suivi.';
-      else if (rr && rr.ig_vues_rang <= 3) tail += ' Le ' + ord(rr.ig_vues_rang) + ' meilleur mois sur ' + rr.n + '.';
-      else if (rr) tail += ' ' + cap(ord(rr.ig_vues_rang)) + ' mois sur ' + rr.n + ' pour les vues.';
+      if (window.TCh1) window.TCh1({ m, partial, site, big: mk('span', 'instagram', 'impressions', 'mois=' + m, T.nf.format(r.impressions)), unit: 'vues',
+        stats: [[T.signed(r.net_abonnes, v => T.nf.format(v)), 'abonnés gagnés', 'net_abonnes'], [T.nf.format(r.publications), 'contenus publiés', 'publications'], [T.nf.format(r.likes), 'likes', 'likes']], src: 'instagram' });
+      let tail = '';
+      if (partial) tail = 'Et le mois n’est pas fini.';
+      else if (rr && rr.ig_vues_rang === 1) tail = 'Le mois le plus regardé depuis le début du suivi.';
+      else if (rr && rr.ig_vues_rang <= 3) tail = 'Le ' + ord(rr.ig_vues_rang) + ' meilleur mois sur ' + rr.n + '.';
+      else if (rr) tail = cap(ord(rr.ig_vues_rang)) + ' mois sur ' + rr.n + ' pour les vues.';
       h.appendChild(document.createTextNode(tail));
       const r1 = find(ig, n1);
       put(lede, ['Le compte ' + (r.net_abonnes >= 0 ? 'gagne ' : 'perd '), mk('b', 'instagram', 'net_abonnes', 'mois=' + m, (r.net_abonnes >= 0 ? T.signed(r.net_abonnes, v => T.nf.format(v)) : T.nf.format(-r.net_abonnes)) + ' abonnés'),
@@ -2132,13 +2174,15 @@ dash.calc('evt_lecons', {
     } else {
       const r = find(st, m);
       if (!r) {
+        if (window.TCh1) window.TCh1({ m, partial, site, big: null });
         h.textContent = 'Le site attend ses chiffres.';
         lede.textContent = 'Les chiffres de ' + T.mLong(m) + ' s’afficheront dès que Google Analytics sera relié au tableau de bord.';
         return;
       }
       const n = st.data.length, rank = st.data.filter(x => x.total_vues > r.total_vues).length + 1;
-      h.appendChild(mk('span', 'site', 'total_vues', 'mois=' + m, T.nf.format(r.total_vues)));
-      h.appendChild(document.createTextNode(' pages vues. ' + (rank === 1 ? 'Le record de fréquentation du site.' : rank <= 3 ? 'Le ' + ord(rank) + ' meilleur mois sur ' + n + '.' : cap(ord(rank)) + ' mois sur ' + n + '.')));
+      if (window.TCh1) window.TCh1({ m, partial, site, big: mk('span', 'site', 'total_vues', 'mois=' + m, T.nf.format(r.total_vues)), unit: 'pages vues',
+        stats: [[T.nf.format(r.utilisateurs_actifs), 'visiteurs actifs', 'utilisateurs_actifs'], [T.nf.format(r.nouveaux_utilisateurs), 'nouveaux visiteurs', 'nouveaux_utilisateurs'], [T.nf.format(r.src_social || 0), 'venus des réseaux', 'src_social']], src: 'site' });
+      h.appendChild(document.createTextNode(partial ? 'Et le mois n’est pas fini.' : (rank === 1 ? 'Le record de fréquentation du site.' : rank <= 3 ? 'Le ' + ord(rank) + ' meilleur mois sur ' + n + '.' : cap(ord(rank)) + ' mois sur ' + n + '.')));
       put(lede, [mk('b', 'site', 'utilisateurs_actifs', 'mois=' + m, T.nf.format(r.utilisateurs_actifs) + ' visiteurs actifs'), ', dont ',
         mk('b', 'site', 'nouveaux_utilisateurs', 'mois=' + m, T.nf.format(r.nouveaux_utilisateurs) + ' nouveaux'),
         '. Page la plus vue après l’accueil : ', mk('b', 'site', 'p2_nom', 'mois=' + m, r.p2_nom), '.']);
@@ -2527,6 +2571,56 @@ dash.calc('evt_lecons', {
   // Onglet « Portée des posts » réservé à Instagram : en passant au site, on revient au mois.
   const ts = $('tab-site');
   if (ts) ts.addEventListener('click', () => { const m = document.querySelector('.rp-main'); if (m && m.dataset.page === 'posts') { const b = document.querySelector('.rp-nav [data-page="mois"]'); if (b) b.click(); } });
+})();
+</script>
+<script>
+/* En-tête du mois (maquette H1) : badge, grand chiffre, trois chiffres clés, barre d'avancement du mois en cours. */
+(() => {
+  const $ = id => document.getElementById(id);
+  const nf = new Intl.NumberFormat('fr-FR');
+  const ML = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const mL = m => ML[+m.slice(5) - 1] + ' ' + m.slice(0, 4);
+  const pct = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' %';
+  window.TCh1 = o => {
+    const box = $('h1-card'); if (!box) return;
+    const { m, partial, site } = o;
+    $('h1-badge').replaceChildren(...(partial ? [el('i'), document.createTextNode('Mois en cours')] : [document.createTextNode('Mois complet')]));
+    $('h1-badge').classList.toggle('live', !!partial);
+    $('h1-canal').textContent = site ? 'Site internet' : 'Instagram & Facebook';
+    $('h1-lab').textContent = mL(m).charAt(0).toUpperCase() + mL(m).slice(1) + (o.unit ? ' · ' + o.unit : '');
+    const big = $('h1-big'); big.replaceChildren(); if (o.big) big.appendChild(o.big); else big.textContent = '—';
+    const st = $('h1-stats'); st.replaceChildren(...(o.stats || []).map(([v, l]) => { const d = el('div'); d.append(el('b', null, v), el('span', null, l)); return d; }));
+    // avancement du mois en cours
+    const prog = $('h1-prog'); prog.hidden = !partial;
+    if (partial) {
+      const y = +m.slice(0, 4), mo = +m.slice(5), days = new Date(y, mo, 0).getDate();
+      let last = 0;
+      const scan = (id, key) => { const d = dash.data(id); if (d.status === 'ok') d.data.forEach(r => { const v = r[key]; if (typeof v === 'string' && v.slice(0, 7) === m) last = Math.max(last, +v.slice(8, 10)); }); };
+      scan('posts', 'date'); scan('evenements', 'date');
+      if (!last) last = Math.max(1, new Date().getDate() - 1);
+      $('h1-prog-l').textContent = 'Relevé du ' + (last === 1 ? '1er' : last) + ' ' + ML[mo - 1] + ' · jour ' + last + ' sur ' + days;
+      $('h1-prog-r').textContent = Math.round(100 * last / days) + ' % du mois écoulé';
+      $('h1-bar').style.width = (100 * last / days) + '%';
+    }
+    // comparaison avec le même mois de l'année d'avant
+    const cmp = $('h1-cmp'); cmp.replaceChildren();
+    const n1 = (+m.slice(0, 4) - 1) + m.slice(4);
+    const d = dash.data(o.src || 'instagram'), find = mm => d.status === 'ok' ? d.data.find(r => r.mois === mm) : null;
+    const a = find(m), b = find(n1);
+    const key = site ? 'total_vues' : 'likes', lab = site ? 'Pages vues' : 'Likes';
+    if (a && b && b[key]) {
+      const v = a[key] / b[key] - 1, up = v >= 0;
+      cmp.append(lab + ' : ', el('b', up ? 'up' : 'down', (up ? '▲ ' : '▼ ') + pct(v)), ' par rapport à ' + mL(n1) + (partial ? ' entier' : '') + ' (' + nf.format(b[key]) + ')' + (partial && up ? ', déjà dépassé avant la fin du mois.' : '.'));
+    } else cmp.textContent = partial ? 'Chiffres arrêtés au dernier relevé, à compléter en fin de mois.' : '';
+  };
+})();
+</script>
+<script>
+(() => {
+  const go = d => { const s = document.getElementById('sel-focus'); if (!s) return; const o = [...s.options].map(x => x.value).sort(); let i = o.indexOf(s.value) + d; if (i < 0 || i >= o.length) return; s.value = o[i]; dash.setParams({ mois_focus: o[i] }); };
+  const p = document.getElementById('h1-prev'), n = document.getElementById('h1-next');
+  if (p) p.addEventListener('click', () => go(-1)); if (n) n.addEventListener('click', () => go(1));
 })();
 </script>
 
