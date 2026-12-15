@@ -454,6 +454,8 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
 .pp-pic .tp-im { border-radius: 10px; }
 @media (max-width: 700px) { .pp-best.has-pic { grid-template-columns: 1fr; } .pp-best.has-pic > *, .tc .pp-best.has-pic > .pp-pic { grid-column: 1; grid-row: auto; } .pp-pic { max-width: 220px; } }
 .tc-post-img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 8px; display: block; margin-bottom: 6px; }
+.pp-best .m2 { font-size: 15px; color: var(--color-fg-muted); }
+.tc .pp-best .m2 b { color: var(--color-fg); font-weight: 700; font-size: 17px; }
 .tc .rp-mast { border-width: 0 0 1px; border-radius: 0; padding: 12px 32px 0; }
 .rp-main { padding: 24px 32px 0; }
 .tc { gap: 0; }
@@ -525,7 +527,7 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
         <div class="tp-grid" id="pp-grid" data-source="posts"></div>
       </div>
       <div class="tc-card" id="c-posts-all">
-        <h3>Tous les posts du mois</h3><p class="note">Classés par portée (comptes touchés). Vues, likes et portée additionnent Instagram et Facebook.</p>
+        <h3>Tous les posts du mois</h3><p class="note">Classés par vues. Vues, likes et portée additionnent Instagram et Facebook.</p>
         <div class="tc-scroll">
           <table data-source="posts" data-row-key="url" id="t-posts">
             <thead><tr><th>#</th><th class="txt" data-field="titre">Post</th><th class="txt" data-field="format">Format</th><th data-field="date">Date</th><th data-field="vues">Vues</th><th data-field="likes">Likes</th><th data-field="portee">Portée</th></tr></thead><tbody></tbody>
@@ -2212,26 +2214,28 @@ dash.calc('evt_lecons', {
     const ms = [...new Set(d.data.map(r => r.mois))].sort();
     const pr = dash.params(); let m = pr.mois_posts || pr.mois_focus; if (!ms.includes(m)) m = ms[ms.length - 1];
     selP.replaceChildren(...ms.slice().reverse().map(x => new Option(T.mLong(x), x))); selP.value = m;
-    const rows = d.data.filter(r => r.mois === m).sort((a, b) => b.portee - a.portee), b = rows[0];
+    const rows = d.data.filter(r => r.mois === m).sort((a, b) => b.vues - a.vues), b = rows[0];
     const sum = rows.reduce((a, r) => a + r.portee, 0), avg = Math.round(sum / rows.length);
-    const all = d.data.slice().sort((a, c) => c.portee - a.portee), rankAll = all.findIndex(r => r.url === b.url) + 1;
+    const vsum = rows.reduce((a, r) => a + r.vues, 0), vavg = Math.round(vsum / rows.length);
+    const all = d.data.slice().sort((a, c) => c.vues - a.vues), rankAll = all.findIndex(r => r.url === b.url) + 1;
     $('pp-title').textContent = 'Portée des posts : ' + T.mLong(m);
     const lede = $('pp-lede'); lede.replaceChildren();
-    lede.append(rows.length + ' posts publiés. Le meilleur a touché ', mkp('b', 'portee', b.url, T.nf.format(b.portee) + ' comptes'), ', soit × ' + (b.portee / avg).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' la moyenne du mois.');
+    lede.append(rows.length + ' posts publiés. Le meilleur a été vu ', mkp('b', 'vues', b.url, T.nf.format(b.vues) + ' fois'), ', soit × ' + (b.vues / vavg).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' la moyenne du mois.');
     best.replaceChildren();
     const k = document.createElement('span'); k.className = 'k'; k.textContent = 'Meilleur post du mois'; best.appendChild(k);
-    best.appendChild(mkp('span', 'portee', b.url, T.nf.format(b.portee), 'big'));
-    const u = document.createElement('span'); u.className = 'u'; u.textContent = 'comptes touchés' + (rankAll <= 10 ? ' · ' + (rankAll === 1 ? 'record' : rankAll + 'e meilleure portée') + ' depuis septembre 2025' : ''); best.appendChild(u);
+    best.appendChild(mkp('span', 'vues', b.url, T.nf.format(b.vues), 'big'));
+    const u = document.createElement('span'); u.className = 'u'; u.textContent = 'vues, Instagram + Facebook' + (rankAll <= 10 ? ' · ' + (rankAll === 1 ? 'record' : rankAll + 'e post le plus vu') + ' depuis septembre 2025' : ''); best.appendChild(u);
     const h = document.createElement('h3'); h.textContent = pname(b); best.appendChild(h);
     const mt = document.createElement('span'); mt.className = 'm';
-    mt.append(b.format + ' · ' + dS(b.date) + ' · ', mkp('b', 'vues', b.url, T.nf.format(b.vues)), ' vues · ', mkp('b', 'likes', b.url, T.nf.format(b.likes)), ' likes'); best.appendChild(mt);
+    mt.className = 'm2'; mt.append(mkp('b', 'portee', b.url, T.nf.format(b.portee)), ' comptes touchés (portée) · ', mkp('b', 'likes', b.url, T.nf.format(b.likes)), ' likes'); best.appendChild(mt);
+    const mf = document.createElement('span'); mf.className = 'm'; mf.textContent = b.format + ' · ' + dS(b.date); best.appendChild(mf);
     best.appendChild(plink(b, 'Voir sur Instagram ↗'));
     kp.replaceChildren();
     const tile = (lab, val, sub) => { const t = document.createElement('div'); t.className = 'tc-nt'; const l = document.createElement('span'); l.className = 'lab'; l.textContent = lab; const v = document.createElement('span'); v.className = 'val'; v.textContent = val; const s = document.createElement('span'); s.className = 'vs'; s.textContent = sub; t.append(l, v, s); kp.appendChild(t); };
     const med = rows.slice().sort((a, c) => a.portee - c.portee)[Math.floor((rows.length - 1) / 2)].portee;
     tile('Posts publiés', T.nf.format(rows.length), 'dont ' + rows.filter(r => r.format === 'Reel').length + ' reels');
     tile('Portée moyenne par post', T.nf.format(avg), 'comptes touchés');
-    tile('Portée médiane', T.nf.format(med), 'un post sur deux fait mieux');
+    tile('Vues moyennes par post', T.nf.format(vavg), 'Instagram + Facebook');
     tile('Portée additionnée', T.big(sum), 'un même compte peut compter plusieurs fois');
     tb.replaceChildren(...rows.map((p, i) => {
       const tr = document.createElement('tr'); tr.dataset.key = p.url; if (i === 0) tr.className = 'best';
@@ -2240,7 +2244,7 @@ dash.calc('evt_lecons', {
       const a = plink(p, pname(p)); a.className = 'tc-plink'; td(a, 'txt');
       const tg = document.createElement('span'); tg.className = 'pp-tag'; tg.textContent = p.format; td(tg, 'txt');
       td(dS(p.date)); td(T.nf.format(p.vues)); td(T.nf.format(p.likes));
-      const bar = document.createElement('div'); bar.className = 'pp-bar'; const tr2 = document.createElement('i'), f = document.createElement('b'); f.style.width = Math.max(2, 100 * p.portee / b.portee) + '%'; tr2.appendChild(f);
+      const bar = document.createElement('div'); bar.className = 'pp-bar'; const tr2 = document.createElement('i'), f = document.createElement('b'); f.style.width = Math.max(2, 100 * p.portee / d3.max(rows, r => r.portee)) + '%'; tr2.appendChild(f);
       bar.append(tr2, mkp('span', 'portee', p.url, T.nf.format(p.portee))); td(bar);
       return tr;
     }));
@@ -2305,8 +2309,8 @@ dash.calc('evt_lecons', {
     box.replaceChildren(...rows.map((p, i) => card(p, i + 1)));
     const best = $('pp-best');
     if (best && !best.querySelector('.tp-im')) {
-      const top = d.data.filter(r => r.mois === m).sort((a, b) => b.portee - a.portee)[0];
-      if (top) { const w = el(okUrl(top.url) ? 'a' : 'div', 'pp-pic'); if (okUrl(top.url)) { w.href = top.url; w.target = '_blank'; w.rel = 'noopener'; } w.appendChild(media(top, 0, 'Meilleure portée')); best.prepend(w); best.classList.add('has-pic'); }
+      const top = d.data.filter(r => r.mois === m).sort((a, b) => b.vues - a.vues)[0];
+      if (top) { const w = el(okUrl(top.url) ? 'a' : 'div', 'pp-pic'); if (okUrl(top.url)) { w.href = top.url; w.target = '_blank'; w.rel = 'noopener'; } w.appendChild(media(top, 0, 'Le plus vu')); best.prepend(w); best.classList.add('has-pic'); }
     }
   }
   dash.onData(monthTop); dash.onData(grid);
