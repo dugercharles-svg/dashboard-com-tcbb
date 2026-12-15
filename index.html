@@ -11,7 +11,7 @@
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
 <style>
 :root {
-  --font-anthropic-sans: Geist, Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-anthropic-sans: "Inter Tight", Geist, Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-anthropic-serif: Geist, Inter, system-ui, sans-serif;
   --color-bg: #FFFFFF; --color-panel: #FFFFFF; --color-fg: #0F0F0E; --color-fg-muted: #6F6B66;
   --color-border-line: #E9E7E3; --color-ok: #1E7F4F; --color-bad: #C0362C;
@@ -87,6 +87,7 @@ window.dash = (() => {
   return api;
 })();
 </script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&display=swap">
 <style>
 /* Club palette: TCBB orange (Pantone D04F19) leads every chart; tints and a deep brown for second and third series. */
 .tc { --tc-accent: #D04F19; --tc-accent-2: #EDA27F; --tc-accent-3: #7A2E0E; --tc-accent-4: #C99A2E; --tc-accent-5: #9A938C; --tc-band: #D04F19; --tc-on-band: #FFFFFF; --tc-on-band-soft: #FFE9DE; }
@@ -479,6 +480,50 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
 .fxs-axis span.m.x::before { background: transparent; border: 1.5px solid var(--tc-accent); width: 4px; height: 4px; }
 .fxs-tip { position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); background: #1C1917; color: #fff; font-size: 11px; padding: 4px 7px; border-radius: 6px; white-space: nowrap; pointer-events: none; display: none; z-index: 3; }
 .fxs-chart .c:hover .fxs-tip { display: block; }
+/* ===== Direction F · Studio : navigation latérale, cartes aérées, gros chiffres ===== */
+.tc { --cds-radius: 16px; font-family: 'Inter Tight', var(--font-anthropic-sans), system-ui, sans-serif; }
+.tc .tc-card, .tc .tc-nt, .tc .pp-best, .tc .rp-mast { border-radius: 16px; }
+.tc .tc-card, .tc .tc-nt, .tc .pp-best { box-shadow: 0 1px 2px rgba(17, 17, 16, .04); }
+.tc .tc-nt .val, .tc .fx-kpis .tc-nt .val { font-weight: 700; letter-spacing: -.03em; font-size: 32px; font-variant-numeric: tabular-nums; }
+.tc .rp-h, .tc h2.rp-h { font-weight: 700; letter-spacing: -.03em; }
+.tc .tc-card h3 { font-weight: 700; letter-spacing: -.01em; }
+/* Le mois : la première case (vues / pages vues) en vedette */
+.tc .mf-block > .tc-now { grid-template-columns: minmax(0, 1.7fr) repeat(5, minmax(0, 1fr)); }
+.tc .mf-block > .tc-now > .tc-nt:first-child { background: linear-gradient(160deg, color-mix(in srgb, var(--tc-accent) 10%, var(--color-panel)), var(--color-panel) 70%); border-color: color-mix(in srgb, var(--tc-accent) 30%, var(--color-border-line)); }
+.tc .mf-block > .tc-now > .tc-nt:first-child .val { font-size: 46px; }
+.tc .mf-block > .tc-now > .tc-nt:first-child .lab { color: var(--tc-accent); font-weight: 600; }
+@media (max-width: 1250px) { .tc .mf-block > .tc-now { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+@media (min-width: 1000px) {
+  .tc { display: grid; grid-template-columns: 236px minmax(0, 1fr); column-gap: 24px; align-items: start; }
+  .tc > .rp-mast { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; padding: 20px 14px; gap: 18px; justify-content: flex-start; }
+  .tc > :not(.rp-mast) { grid-column: 2; min-width: 0; }
+  .tc .d-bar-top { flex-direction: column; align-items: stretch; gap: 14px; }
+  .tc .d-bar-top .d-logo { width: 40px; height: 40px; border-radius: 12px; box-shadow: 0 4px 14px color-mix(in srgb, var(--tc-accent) 35%, transparent); }
+  .tc .d-bar-top .d-logo img { width: 28px; height: 28px; }
+  .tc .d-bar-top .d-org, .tc .d-bar-top .d-sep { display: none; }
+  .tc .rp-mast h1 { font-size: 17px; font-weight: 700; letter-spacing: -.01em; margin-top: -6px; }
+  .tc .rp-mast h1::after { content: 'Tennis Club de Boulogne-Billancourt'; display: block; font-size: 12px; font-weight: 400; color: var(--color-fg-muted); margin-top: 2px; letter-spacing: 0; }
+  .tc .d-fresh { order: 9; font-size: 12px; }
+  .tc .rp-canal { margin: 0 !important; display: flex; width: 100%; }
+  .tc .rp-canal::before { content: 'Canal'; position: absolute; transform: translateY(-22px); font-size: 12px; color: var(--color-fg-muted); }
+  .tc .rp-canal { position: relative; margin-top: 18px !important; }
+  .tc .rp-canal .tc-tab { flex: 1 1 0; font-size: 12px; padding-inline: 6px; justify-content: center; text-align: center; }
+  .tc .rp-nav { flex-direction: column; gap: 2px; flex-wrap: nowrap; position: relative; padding-top: 22px; border-top: 1px solid var(--color-border-line); }
+  .tc .rp-nav::before { content: 'Sections'; position: absolute; top: 4px; left: 12px; font-size: 12px; color: var(--color-fg-muted); }
+  .tc .rp-nav button { height: auto; border: 0; border-radius: 10px; padding: 10px 12px; text-align: left; font-size: 14px; display: flex; align-items: center; gap: 10px; }
+  .tc .rp-nav button::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--color-border-line); flex: none; }
+  .tc .rp-nav button:hover { background: color-mix(in srgb, var(--color-fg) 4%, transparent); }
+  .tc .rp-nav button.on { background: color-mix(in srgb, var(--tc-accent) 11%, var(--color-panel)); color: var(--tc-accent); font-weight: 600; }
+  .tc .rp-nav button.on::before { background: var(--tc-accent); }
+}
+.tc .rp-h, .tc h2.rp-h { font-size: 30px; line-height: 1.1; }
+.tc .tc-nt .pill { font-size: 11.5px; }
+@media (min-width: 1000px) {
+  .tc > .rp-mast { min-height: calc(100vh - 24px); }
+  .tc .rp-mast .rp-nav { flex: 1 1 auto; }
+  .tc .rp-canal .tc-tab { font-size: 11.5px; padding-inline: 4px; line-height: 1.2; }
+}
 .tc .rp-mast { border-width: 0 0 1px; border-radius: 0; padding: 12px 32px 0; }
 .rp-main { padding: 24px 32px 0; }
 .tc { gap: 0; }
