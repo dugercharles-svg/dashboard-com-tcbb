@@ -1,0 +1,1955 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Performance COM TCBB</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<style>
+:root {
+  --font-anthropic-sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-anthropic-serif: "Source Serif 4", Georgia, serif;
+  --color-bg: #FFFFFF; --color-panel: #FFFFFF; --color-fg: #1C1917; --color-fg-muted: #6B6560;
+  --color-border-line: #E7E3DF; --color-ok: #1E7F4F; --color-bad: #C0362C;
+  --cds-font-size-caption: 13px; --cds-font-size-body: 15px; --cds-font-size-heading: 18px; --cds-font-size-title: 30px;
+  --cds-font-weight-medium: 600;
+  --cds-gap-xs: 4px; --cds-gap-sm: 8px; --cds-gap-md: 14px; --cds-gap-lg: 22px;
+  --cds-pad-xs: 4px; --cds-pad-sm: 8px; --cds-pad-md: 12px; --cds-pad-lg: 20px; --cds-pad-xl: 28px;
+  --cds-radius: 12px;
+  --cds-chart-grid: #ECE8E4; --cds-chart-muted: #CFC8C1; --cds-chart-axis: #8A827B;
+  --cds-text-secondary: #6B6560; --cds-surface-popover: #FFFFFF; --cds-border: #E7E3DF;
+  --cds-shadow-popover: 0 6px 24px rgba(28,25,23,.14); --cds-dur-slow: .3s;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: #F6F5F3; color: var(--color-fg); font-family: var(--font-anthropic-sans); -webkit-font-smoothing: antialiased; }
+body { padding: 20px 24px 40px; }
+.tc .tc-card, .tc .mf.rp-hero, .tc .tc-cmpbar, .tc .tc-tile.eff, .tc .tf-card, .tc .tc-subtabs, .tc .fx-tabs { background: #FFFFFF; }
+.tc .mf.rp-hero { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-xl); }
+.tc a { color: var(--tc-accent); }
+.dash-skeleton { position: relative; }
+.tc-chart.dash-skeleton, .tc-posts.dash-skeleton, .tb-hbars.dash-skeleton, .rp-weeks.dash-skeleton { background: linear-gradient(90deg, #F1EEEA 0%, #F8F6F4 50%, #F1EEEA 100%); background-size: 200% 100%; animation: sk 1.4s linear infinite; border-radius: 8px; }
+@keyframes sk { to { background-position: -200% 0; } }
+.tc-foot { margin-top: 28px; text-align: center; font-size: 12px; color: var(--color-fg-muted); }
+.tc .tc-band.rp-mast { top: 20px; min-height: calc(100vh - 40px); }
+</style>
+<script>
+/* Petit moteur de données : remplace celui de Claude. Charge data/*.json, calcule les indicateurs, redessine. */
+window.dash = (() => {
+  const SOURCES = ['instagram', 'site', 'evenements', 'ga_bilan', 'ga_engagement', 'ig_audience'];
+  const res = {}, calcs = [], cbs = [];
+  let loaded = false;
+  let params = { mois_a: '2026-11', mois_b: '2025-11' };
+  try { Object.assign(params, JSON.parse(sessionStorage.getItem('tc-params') || '{}')); } catch (e) {}
+  SOURCES.forEach(id => { res[id] = { status: 'loading', data: null }; });
+  function compute() {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const c of calcs) {
+        if (res[c.id] && res[c.id].status !== 'loading') continue;
+        const ins = (c.def.inputs || []).map(i => res[i]);
+        if (ins.some(x => !x || x.status === 'loading')) continue;
+        if (ins.some(x => x.status === 'error')) { res[c.id] = { status: 'error', data: null }; changed = true; continue; }
+        try { res[c.id] = { status: 'ok', data: c.def.fn(...ins.map(x => x.data)) }; }
+        catch (e) { console.error('calcul ' + c.id, e); res[c.id] = { status: 'error', data: null }; }
+        changed = true;
+      }
+    }
+  }
+  function fire() { if (!loaded) return; cbs.forEach(cb => { try { cb(); } catch (e) { console.error(e); } }); }
+  const api = {
+    data: id => res[id] || { status: 'loading', data: null },
+    calc: (id, def) => { calcs.push({ id, def }); res[id] = { status: 'loading', data: null }; if (loaded) { compute(); } },
+    onData: cb => { cbs.push(cb); if (loaded) setTimeout(() => { try { cb(); } catch (e) { console.error(e); } }); },
+    params: () => ({ ...params }),
+    setParams: p => { Object.assign(params, p); try { sessionStorage.setItem('tc-params', JSON.stringify(params)); } catch (e) {} fire(); },
+    setLink: h => { try { history.replaceState(null, '', '#' + h); } catch (e) {} }
+  };
+  const go = () => Promise.all(SOURCES.map(id => fetch('data/' + id + '.json', { cache: 'no-cache' })
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(d => { res[id] = { status: 'ok', data: d }; })
+      .catch(e => { console.error('données ' + id, e); res[id] = { status: 'error', data: null }; })))
+    .then(() => {
+      // par défaut : le dernier mois complet (le mois en cours n'est qu'un relevé partiel)
+      const ig = res.instagram;
+      if (!params.mois_focus && ig.status === 'ok' && ig.data.length > 1) {
+        const ms = ig.data.map(r => r.mois).sort(), d = new Date();
+        const cur = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+        params.mois_focus = ms[ms.length - 1] === cur ? ms[ms.length - 2] : ms[ms.length - 1];
+      }
+      loaded = true; compute(); fire();
+    });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+  let t; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(fire, 150); });
+  return api;
+})();
+</script>
+<style>
+/* Club palette: TCBB orange (Pantone D04F19) leads every chart; tints and a deep brown for second and third series. */
+.tc { --tc-accent: #D04F19; --tc-accent-2: #EDA27F; --tc-accent-3: #7A2E0E; --tc-accent-4: #C99A2E; --tc-accent-5: #9A938C; --tc-band: #D04F19; --tc-on-band: #FFFFFF; --tc-on-band-soft: #FFE9DE; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tc { --tc-accent: #E8662F; --tc-accent-2: #9C4A26; --tc-accent-3: #F6C3A8; --tc-accent-4: #E0B54A; --tc-accent-5: #8C857E; --tc-band: #B8441A; } }
+:root[data-theme="dark"] .tc { --tc-accent: #E8662F; --tc-accent-2: #9C4A26; --tc-accent-3: #F6C3A8; --tc-accent-4: #E0B54A; --tc-accent-5: #8C857E; --tc-band: #B8441A; }
+.tc-band { background: var(--tc-band); color: var(--tc-on-band); border-radius: var(--cds-radius); padding: var(--cds-pad-lg) var(--cds-pad-xl); display: flex; align-items: center; gap: var(--cds-gap-lg); flex-wrap: wrap; }
+.tc-band img { width: 76px; height: 76px; flex: none; }
+.tc-band > div { flex: 1 1 18rem; min-width: 0; }
+.tc-band h1 { color: var(--tc-on-band); }
+.tc-band .tc-take { color: var(--tc-on-band-soft); }
+.tc-band .tc-take b, .tc .tc-band .tc-take b { color: var(--tc-on-band); }
+.tc-kicker { font-size: var(--cds-font-size-caption); letter-spacing: .08em; text-transform: uppercase; color: var(--tc-on-band-soft); margin: 0 0 4px; }
+.tc-cmpbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cds-gap-sm) var(--cds-gap-md); background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-md) var(--cds-pad-lg); }
+.tc-cmpbar .ttl { font-weight: var(--cds-font-weight-medium); margin-right: var(--cds-gap-sm); }
+.tc-cmpbar label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--cds-font-size-body); color: var(--color-fg-muted); }
+.tc-sel { font: inherit; color: var(--color-fg); background: var(--color-bg); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: 4px 8px; }
+.tc-sel:focus-visible, .tc-btn:focus-visible { outline: 2px solid var(--tc-accent); outline-offset: 1px; }
+.tc-sel.a { border-color: var(--tc-accent); }
+.tc-btns { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.tc-btn { font: inherit; font-size: var(--cds-font-size-caption); color: var(--color-fg); background: none; border: 1px solid var(--color-border-line); border-radius: 999px; padding: 4px 10px; cursor: pointer; }
+.tc-btn:disabled { opacity: .4; cursor: default; }
+.tc-btn:hover:not(:disabled) { border-color: var(--tc-accent); color: var(--tc-accent); }
+.tc-cmp th.a, .tc-cmp td.a { color: var(--tc-accent); }
+.tc-cmp td.a { font-weight: var(--cds-font-weight-medium); }
+.tc-cmp td { font-size: var(--cds-font-size-body); }
+.tc-cmp td.dl { font-weight: var(--cds-font-weight-medium); }
+.tc-posts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); gap: var(--cds-gap-sm); min-height: 120px; }
+.tc-post { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-md); display: flex; flex-direction: column; gap: 4px; background: var(--color-bg); min-width: 0; }
+.tc-post.sel { border-color: var(--tc-accent); box-shadow: inset 0 0 0 1px var(--tc-accent); }
+.tc-post .m { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); text-transform: capitalize; }
+.tc-post .v { font-family: var(--font-anthropic-serif); font-size: var(--cds-font-size-title); line-height: 1.1; }
+.tc-post .s { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.tc .tc-post a { margin-top: auto; padding-top: 6px; font-size: var(--cds-font-size-caption); color: var(--tc-accent); font-weight: var(--cds-font-weight-medium); text-decoration: none; }
+.tc .tc-post a:hover { text-decoration: underline; }
+.tc .tc-plink { color: var(--tc-accent); text-decoration: none; font-weight: var(--cds-font-weight-medium); }
+.tc .tc-plink::after { content: " ↗"; font-weight: 400; }
+.tc .tc-plink:hover { text-decoration: underline; }
+/* Season tiles: club orange D04F19 with white text, in both themes */
+.tc .tc-tile:not(.eff) { background: #D04F19; border-color: #D04F19; color: #FFFFFF; }
+.tc .tc-tile:not(.eff) .lab, .tc .tc-tile:not(.eff) .dlt { color: #FFE9DE; }
+.tc .tc-tile:not(.eff) .val { color: #FFFFFF; }
+.tc .tc-tile:not(.eff) .up, .tc .tc-tile:not(.eff) .down { color: #FFFFFF; font-weight: 600; }
+.tf { display: flex; flex-direction: column; gap: var(--cds-gap-md); }
+.tf-block { display: flex; flex-direction: column; gap: var(--cds-gap-md); }
+.tf-group { margin: var(--cds-gap-xs) 0 0; font-size: var(--cds-font-size-caption); letter-spacing: .08em; text-transform: uppercase; color: var(--tc-accent); font-weight: var(--cds-font-weight-medium); }
+.tf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--cds-gap-md); }
+.tf-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); display: flex; flex-direction: column; gap: 6px; min-width: 0; position: relative; overflow: hidden; }
+.tf-card::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--tc-accent); }
+.tf-top { display: flex; align-items: center; justify-content: space-between; gap: var(--cds-gap-sm); margin-bottom: 4px; }
+.tf-ico { width: 44px; height: 44px; border-radius: 50%; background: #D04F19; display: grid; place-items: center; flex: none; }
+.tf-ico svg { width: 22px; height: 22px; fill: none; stroke: #FFFFFF; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tf-date { font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); color: var(--tc-accent); border: 1px solid var(--tc-accent); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+.tf-lab { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.tc .tf-val { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: calc(var(--cds-font-size-title) * 1.35); line-height: 1.05; color: var(--color-fg); min-height: 1.05em; }
+.tf-det { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); min-height: 2.6em; overflow-wrap: anywhere; }
+.tc .tf-det a { color: var(--tc-accent); font-weight: var(--cds-font-weight-medium); text-decoration: none; }
+.tf-spark { height: 44px; margin-top: auto; }
+.tf-spark svg { display: block; overflow: visible; }
+.tb-hbars { display: flex; flex-direction: column; gap: 8px; min-height: 60px; }
+.tb-row { display: grid; grid-template-columns: minmax(6rem, 38%) 1fr auto; align-items: center; gap: 10px; font-size: var(--cds-font-size-caption); }
+.tb-row .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-fg); }
+.tb-row .t { height: 12px; border-radius: 6px; background: var(--cds-chart-grid); overflow: hidden; display: flex; }
+.tb-row .t span { height: 100%; display: block; }
+.tb-row .v { font-variant-numeric: tabular-nums; color: var(--color-fg-muted); min-width: 4.5rem; text-align: right; }
+.tb-row.top .n, .tb-row.top .v { color: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
+.tb-split { display: flex; height: 40px; border-radius: var(--cds-radius); overflow: hidden; min-height: 40px; }
+.tb-split > div { display: flex; align-items: center; justify-content: center; color: #FFFFFF; font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); white-space: nowrap; overflow: hidden; }
+.tc-view { display: flex; flex-direction: column; gap: var(--cds-gap-lg); }
+.tc-canal { display: grid; grid-template-columns: 1fr 1fr; gap: var(--cds-gap-sm); }
+.tc-canal .tc-tab { border: 2px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-md); font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); background: var(--color-panel); color: var(--color-fg-muted); margin: 0; }
+.tc-canal .tc-tab[aria-selected="true"] { background: #D04F19; border-color: #D04F19; color: #FFFFFF; }
+.tc-subtabs { display: inline-flex; gap: 4px; padding: 4px; background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 999px; align-self: flex-start; }
+.tc-sub-btn { appearance: none; border: 0; background: none; font: inherit; font-size: var(--cds-font-size-body); color: var(--color-fg-muted); padding: 6px 16px; border-radius: 999px; cursor: pointer; }
+.tc-sub-btn[aria-selected="true"] { background: var(--tc-accent); color: #FFFFFF; font-weight: var(--cds-font-weight-medium); }
+.tc-sub-btn:focus-visible { outline: 2px solid var(--tc-accent); outline-offset: 2px; }
+/* Tables in club colors: orange header, white body, orange text and rules */
+.tc { --tc-tbl-bg: #FFFFFF; --tc-tbl-zebra: #FDF3EE; --tc-tbl-line: #F3C7B1; --tc-tbl-text: #3A1606; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tc { --tc-tbl-bg: #1F1410; --tc-tbl-zebra: #2A1A13; --tc-tbl-line: #6B3118; --tc-tbl-text: #F6E3D8; } }
+:root[data-theme="dark"] .tc { --tc-tbl-bg: #1F1410; --tc-tbl-zebra: #2A1A13; --tc-tbl-line: #6B3118; --tc-tbl-text: #F6E3D8; }
+.tc .tc-scroll { border: 1px solid #D04F19; border-radius: var(--cds-radius); background: var(--tc-tbl-bg); }
+.tc table { background: var(--tc-tbl-bg); color: var(--tc-tbl-text); }
+.tc th { background: #D04F19; color: #FFFFFF; font-weight: var(--cds-font-weight-medium); border-bottom: 0; letter-spacing: .02em; }
+.tc td { border-bottom: 1px solid var(--tc-tbl-line); }
+.tc tbody tr:nth-child(even) td { background: var(--tc-tbl-zebra); }
+.tc tbody tr:last-child td { border-bottom: 0; }
+.tc tbody tr:hover td { background: var(--tc-tbl-line); }
+.tc td:first-child { color: var(--tc-accent); font-weight: var(--cds-font-weight-medium); }
+.tc .tc-cmp th.a { color: #FFFFFF; text-decoration: underline; text-underline-offset: 3px; }
+.tc .tc-cmp td.a { color: var(--tc-accent); }
+.tc .tc-cmp td.dl.up { color: var(--color-ok); } .tc .tc-cmp td.dl.down { color: var(--color-bad); }
+.tc .tc-bar span.b { background: var(--tc-accent-2); }
+.tc-now-wrap { display: flex; flex-direction: column; gap: var(--cds-gap-md); }
+.tc-now { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--cds-gap-md); }
+.tc-nt { background: var(--color-panel); border: 1px solid var(--color-border-line); border-top: 4px solid #D04F19; border-radius: var(--cds-radius); padding: var(--cds-pad-lg); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tc-nt .lab { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); text-transform: uppercase; letter-spacing: .06em; }
+.tc .tc-nt .val { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: calc(var(--cds-font-size-title) * 1.5); line-height: 1; color: var(--tc-accent); }
+.tc-nt .pill { align-self: flex-start; font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); padding: 3px 10px; border-radius: 999px; background: var(--color-bg); border: 1px solid var(--color-border-line); }
+.tc .tc-nt .pill.up { color: var(--color-ok); border-color: currentColor; } .tc .tc-nt .pill.down { color: var(--color-bad); border-color: currentColor; }
+.tc-nt .vs { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.mf { display: flex; flex-direction: column; gap: var(--cds-gap-md); background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); }
+.mf-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--cds-gap-md); }
+.mf-pick { display: inline-flex; align-items: center; gap: 8px; font-size: var(--cds-font-size-body); color: var(--color-fg-muted); }
+.mf-pick select { font-size: var(--cds-font-size-body); padding: 6px 10px; }
+.mf-block { display: flex; flex-direction: column; gap: var(--cds-gap-md); }
+.mf .tc-nt { background: var(--color-bg); }
+.tc-nt .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.mf-facts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--cds-gap-sm); }
+.mf-facts li { display: flex; gap: 10px; align-items: flex-start; background: #D04F19; color: #FFFFFF; border-radius: var(--cds-radius); padding: var(--cds-pad-md); font-size: var(--cds-font-size-body); line-height: 1.4; min-width: 0; }
+.mf-facts li .k { display: block; font-size: var(--cds-font-size-caption); color: #FFE9DE; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
+.tc .mf-facts li b { font-weight: 600; color: #FFFFFF; }
+.tc .mf-facts li a { color: #FFFFFF; text-decoration: underline; text-underline-offset: 2px; font-weight: 600; }
+.mf-facts li svg { width: 22px; height: 22px; flex: none; fill: none; stroke: #FFFFFF; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; margin-top: 2px; }
+.fx { display: flex; flex-direction: column; gap: var(--cds-gap-md); }
+.fx-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--cds-gap-md); }
+.fx-tabs { display: inline-flex; gap: 4px; padding: 4px; background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 999px; }
+.fx-tab { appearance: none; border: 0; background: none; font: inherit; font-size: var(--cds-font-size-body); color: var(--color-fg-muted); padding: 6px 16px; border-radius: 999px; cursor: pointer; }
+.fx-tab[aria-selected="true"] { background: #D04F19; color: #FFFFFF; font-weight: var(--cds-font-weight-medium); }
+.fx-tab:focus-visible { outline: 2px solid var(--tc-accent); outline-offset: 2px; }
+.fx-panel { display: flex; flex-direction: column; gap: var(--cds-gap-md); }
+.fx-banner { background: #D04F19; color: #FFFFFF; border-radius: var(--cds-radius); padding: var(--cds-pad-lg) var(--cds-pad-xl); display: flex; align-items: center; justify-content: space-between; gap: var(--cds-gap-lg); }
+.fx-banner > div { min-width: 0; }
+.tc .fx-banner h3 { margin: 2px 0 4px; font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); color: #FFFFFF; text-wrap: balance; }
+.fx-kicker { margin: 0; font-size: var(--cds-font-size-caption); letter-spacing: .08em; text-transform: uppercase; color: #FFE9DE; }
+.fx-period { margin: 0; font-size: var(--cds-font-size-caption); color: #FFE9DE; max-width: 70ch; }
+.fx-trophy { width: 64px; height: 64px; border-radius: 50%; border: 2px solid #FFFFFF; display: grid; place-items: center; flex: none; }
+.fx-trophy svg { width: 32px; height: 32px; fill: none; stroke: #FFFFFF; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fx-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--cds-gap-md); }
+.fx-kpis .tc-nt .vs b { color: var(--color-fg); font-weight: 600; }
+.fx-wide { grid-column: 1 / -1; }
+.fx-top { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; min-height: 60px; }
+.fx-top li { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--tc-tbl-line); }
+.fx-top li:last-child { border-bottom: 0; }
+.fx-top .rk { width: 28px; height: 28px; border-radius: 50%; background: #D04F19; color: #FFFFFF; display: grid; place-items: center; font-size: var(--cds-font-size-caption); font-weight: 600; }
+.fx-top .bd { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tc .fx-top .bd a { color: var(--color-fg); font-weight: var(--cds-font-weight-medium); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc .fx-top .bd a[href]:hover { color: var(--tc-accent); text-decoration: underline; }
+.fx-top .mt { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.fx-top .vw { font-family: var(--font-anthropic-serif); font-size: var(--cds-font-size-heading); color: var(--tc-accent); white-space: nowrap; }
+.tc-tile.eff { border-top: 3px solid var(--tc-accent); }
+.tc { display: flex; flex-direction: column; gap: var(--cds-gap-lg); font-family: var(--font-anthropic-sans); font-variant-numeric: tabular-nums; }
+.tc-head h1 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; text-wrap: balance; }
+.tc-take { margin: var(--cds-gap-xs) 0 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-body); max-width: 70ch; }
+.tc .tc-take b { font-weight: 600; color: var(--color-fg); }
+.tc-tabs { display: flex; gap: var(--cds-gap-xs); border-bottom: 1px solid var(--color-border-line); flex-wrap: wrap; }
+.tc-tab { appearance: none; background: none; border: 0; border-bottom: 2px solid transparent; padding: var(--cds-pad-sm) var(--cds-pad-md); font: inherit; font-size: var(--cds-font-size-body); color: var(--color-fg-muted); cursor: pointer; margin-bottom: -1px; }
+.tc-tab[aria-selected="true"] { color: var(--color-fg); border-bottom-color: var(--tc-accent); font-weight: var(--cds-font-weight-medium); }
+.tc-tab:focus-visible { outline: 2px solid var(--color-fg); outline-offset: 2px; }
+.tc-panel { display: flex; flex-direction: column; gap: var(--cds-gap-lg); }
+.tc-sec { margin: 0; font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); }
+.tc-sub { margin: 2px 0 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+.tc-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr)); gap: var(--cds-gap-md); }
+.tc-tile { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-md) var(--cds-pad-lg); display: flex; flex-direction: column; gap: var(--cds-gap-xs); min-width: 0; }
+.tc-tile .lab { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.tc-tile .val { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); line-height: 1.1; min-height: 1.1em; }
+.tc-tile .dlt { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); min-height: 1.2em; }
+.tc .up { color: var(--color-ok); } .tc .down { color: var(--color-bad); }
+.tc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: var(--cds-gap-md); }
+.tc-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); min-width: 0; display: flex; flex-direction: column; gap: var(--cds-gap-sm); }
+.tc-card h3 { margin: 0; font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); }
+.tc-card .note { margin: 0; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.tc-chart { position: relative; min-height: 240px; }
+.tc-legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); min-height: 1.2em; }
+.tc-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.tc-legend i, .tc-tip i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.tc-tip { position: absolute; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); border-radius: var(--cds-radius); box-shadow: var(--cds-shadow-popover); padding: var(--cds-pad-xs) var(--cds-pad-sm); font-size: var(--cds-font-size-caption); pointer-events: none; white-space: nowrap; z-index: 2; }
+.tc-tip .d { color: var(--cds-text-secondary); margin-bottom: 2px; }
+.tc-tip div { display: flex; align-items: center; gap: 6px; }
+.tc-scroll { overflow: auto; max-height: 30rem; }
+.tc table { border-collapse: collapse; width: 100%; font-size: var(--cds-font-size-caption); }
+.tc th, .tc td { padding: 6px 10px; text-align: right; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
+.tc th:first-child, .tc td:first-child { text-align: left; }
+.tc th { position: sticky; top: 0; background: var(--color-panel); color: var(--color-fg-muted); font-weight: var(--cds-font-weight-medium); }
+.tc td.txt, .tc th.txt { text-align: left; }
+.tc td a { color: inherit; }
+.tc-bar { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.tc-bar span.b { height: 8px; border-radius: 4px; background: var(--cds-chart-muted); }
+.tc-fail { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: inherit; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+.tc-fail::before { content: ""; width: .375rem; height: .375rem; border-radius: 50%; background: var(--color-bad); }
+.tc-notes { margin: 0; padding-left: 1.2em; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); display: flex; flex-direction: column; gap: 4px; max-width: 80ch; }
+.tc [data-dash-source-state=empty] { color: transparent; }
+.tc [data-dash-source-state=refreshing] { opacity: .5; transition: opacity var(--cds-dur-slow); }
+/* ===== Direction A « Cockpit » : barre latérale fixe, cartes, version ordinateur ===== */
+.tc { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 0 calc(var(--cds-gap-lg) * 1.5); align-items: start; width: 100%; }
+.tc .tc-band.rp-mast { position: sticky; top: var(--cds-gap-md); flex-direction: column; align-items: stretch; gap: var(--cds-gap-lg); padding: var(--cds-pad-lg); background: #D04F19; min-height: calc(100vh - 2 * var(--cds-gap-md)); box-sizing: border-box; }
+.rp-top { display: flex; flex-direction: column; gap: var(--cds-gap-md); }
+.rp-top img { width: 64px; height: 64px; }
+.tc .rp-id h1 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); line-height: 1.1; color: #FFFFFF; margin: 0; }
+.rp-nav { display: flex; flex-direction: column; gap: 2px; }
+.rp-nav button { appearance: none; text-align: left; background: none; border: 0; color: #FFFFFF; font: inherit; font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); padding: 10px 12px; border-radius: var(--cds-radius); cursor: pointer; min-height: 40px; }
+.rp-nav button:hover { background: rgba(255,255,255,.16); }
+.rp-nav button.on { background: #FFFFFF; color: #D04F19; }
+.rp-nav button:focus-visible, .rp-canal .tc-tab:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 2px; }
+.rp-row { display: flex; flex-direction: column; gap: var(--cds-gap-sm); margin-top: auto; }
+.rp-row .rp-lab { font-size: var(--cds-font-size-caption); letter-spacing: .08em; text-transform: uppercase; color: #FFE9DE; }
+.tc .rp-canal { display: flex; flex-direction: column; grid-template-columns: none; gap: 4px; padding: 4px; background: rgba(0,0,0,.14); border-radius: var(--cds-radius); }
+.tc .rp-canal .tc-tab { border: 0; border-radius: calc(var(--cds-radius) - 2px); padding: 8px 12px; font-size: var(--cds-font-size-body); background: none; color: #FFFFFF; margin: 0; min-height: 40px; text-align: left; }
+.tc .rp-canal .tc-tab[aria-selected="true"] { background: #FFFFFF; color: #D04F19; }
+.rp-months { display: none; }
+.rp-main { display: flex; flex-direction: column; gap: calc(var(--cds-gap-lg) * 1.5); min-width: 0; padding-top: var(--cds-gap-md); }
+@media (max-width: 900px) {
+  .tc { grid-template-columns: 1fr; gap: var(--cds-gap-lg); }
+  .tc .tc-band.rp-mast { position: static; min-height: 0; }
+  .rp-top { flex-direction: row; align-items: center; flex-wrap: wrap; }
+  .rp-nav { flex-direction: row; flex-wrap: wrap; }
+  .tc .rp-canal { flex-direction: row; align-self: flex-start; }
+}
+/* En-tête du mois : titre + choix du mois, puis les cartes de chiffres */
+.tc .mf.rp-hero { gap: var(--cds-gap-lg); }
+.rp-hero-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px var(--cds-gap-lg); align-items: end; }
+.rp-hero-head > :not(.mf-pick) { grid-column: 1; }
+.rp-hero-head .mf-pick { grid-column: 2; grid-row: 1 / span 4; align-self: start; }
+.rp-kick { margin: 0; font-size: var(--cds-font-size-caption); font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--tc-accent); }
+.tc .rp-h { margin: 0; font-family: var(--font-anthropic-serif); font-weight: 400; font-size: calc(var(--cds-font-size-title) * 1.4); line-height: 1.1; color: var(--color-fg); text-wrap: balance; }
+.rp-lede { margin: 0; font-size: var(--cds-font-size-body); line-height: 1.5; color: var(--color-fg-muted); max-width: 75ch; }
+.tc .rp-lede b { color: var(--color-fg); font-weight: 600; }
+.tc .mf .tc-now { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+.tc .tc-sec { font-size: calc(var(--cds-font-size-heading) * 1.15); }
+.tc .rp-season { color: var(--color-fg-muted); }
+/* Tableaux repliés */
+.rp-more summary { cursor: pointer; font-weight: var(--cds-font-weight-medium); color: var(--tc-accent); padding: 8px 0; min-height: 36px; list-style-position: inside; }
+.rp-more summary:focus-visible { outline: 2px solid var(--tc-accent); outline-offset: 2px; }
+.rp-more[open] summary { margin-bottom: var(--cds-gap-sm); }
+
+/* PRO A : la campagne semaine après semaine */
+.rp-story { display: flex; flex-direction: column; gap: var(--cds-gap-sm); }
+.tc .rp-h3 { margin: 0; font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); }
+.rp-weeks { display: flex; flex-direction: column; min-height: 120px; background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: 0 var(--cds-pad-lg); }
+.rp-weeks .rp-wk:first-child { border-top: 0; }
+.rp-wk { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 3fr) minmax(0, 5fr); gap: var(--cds-gap-md) var(--cds-gap-lg); padding: var(--cds-pad-lg) 0; border-top: 1px solid var(--color-border-line); }
+.rp-wk .tg { font-size: var(--cds-font-size-caption); font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--tc-accent); }
+.tc .rp-wk h4 { margin: 2px 0; font-size: var(--cds-font-size-heading); font-weight: 600; line-height: 1.2; }
+.rp-wk .dt, .rp-wk .sm { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.tc .rp-wk .nb { font-family: var(--font-anthropic-serif); font-size: calc(var(--cds-font-size-title) * 1.3); line-height: 1; color: var(--color-fg); display: block; }
+.rp-wk .bar { height: 6px; border-radius: 3px; background: var(--cds-chart-grid); margin: 8px 0 6px; overflow: hidden; }
+.rp-wk .bar span { display: block; height: 100%; background: #D04F19; }
+.rp-wk p { margin: 0; font-size: var(--cds-font-size-body); line-height: 1.5; }
+.tc .rp-wk a { color: var(--tc-accent); font-weight: var(--cds-font-weight-medium); }
+@media (max-width: 720px) { .rp-wk { grid-template-columns: 1fr; } }
+.rp-lessons { background: #D04F19; color: #FFFFFF; border-radius: var(--cds-radius); padding: var(--cds-pad-xl); display: flex; flex-direction: column; gap: var(--cds-gap-md); }
+.rp-lessons:empty { display: none; }
+.tc .rp-lessons h3 { margin: 0; font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); color: #FFFFFF; }
+.rp-lessons ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--cds-gap-lg); }
+.rp-lessons li { font-size: var(--cds-font-size-body); line-height: 1.5; color: #FFE9DE; }
+.tc .rp-lessons li b { color: #FFFFFF; font-weight: 600; display: block; margin-bottom: 2px; }
+</style>
+</head>
+<body>
+
+
+<div class="tc">
+  <header class="tc-head tc-band rp-mast">
+    <div class="rp-top">
+      <img src="data:image/png;base64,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" alt="Logo TCBB">
+      <div class="rp-id"><p class="tc-kicker">Tennis Club de Boulogne-Billancourt</p><h1 id="titre">Le rapport COM</h1></div>
+      <nav class="rp-nav" aria-label="Rubriques">
+        <button type="button" data-go="stats-du-mois">Le mois</button>
+        <button type="button" data-go="focus-evenements">Événements</button>
+        <button type="button" data-go="temps-forts">La saison</button>
+        <button type="button" data-go="analyse">Analyse détaillée</button>
+      </nav>
+    </div>
+    <div class="rp-row">
+      <span class="rp-lab">Canal</span>
+      <div class="tc-canal rp-canal" role="tablist" aria-label="Canal">
+        <button class="tc-tab" role="tab" id="tab-instagram" data-tab="instagram" aria-selected="true">Instagram &amp; Facebook</button>
+    <button class="tc-tab" role="tab" id="tab-site" data-tab="site" aria-selected="false">Site internet</button>
+      </div>
+      <div class="rp-months" id="rp-months" role="group" aria-label="Choisir le mois"></div>
+    </div>
+  </header>
+  <main class="rp-main">
+
+
+  <section class="mf rp-hero" id="stats-du-mois" aria-labelledby="mf-title">
+    <div class="rp-hero-head">
+      <p class="rp-kick" id="mf-kick">—</p>
+      <h2 class="rp-h" id="mf-title">Stats du mois</h2>
+      <p class="rp-lede" id="mf-lede">—</p>
+      <p class="tc-sub" id="mf-sub">—</p>
+      <label class="mf-pick" for="sel-focus">Mois <select id="sel-focus" class="tc-sel a" data-source="instagram"></select></label>
+    </div>
+    <div class="mf-block" data-for="instagram">
+      <div class="tc-now" id="mf-ig"></div>
+      <ul class="mf-facts" id="mf-ig-facts"></ul>
+    </div>
+    <div class="mf-block" data-for="site" hidden>
+      <div class="tc-now" id="mf-site"></div>
+      <ul class="mf-facts" id="mf-site-facts"></ul>
+    </div>
+  </section>
+
+  <section class="fx" id="focus-evenements" aria-labelledby="fx-title">
+    <div class="fx-head">
+      <div><h2 class="tc-sec" id="fx-title">Focus événements</h2><p class="tc-sub">Les deux temps forts de la saison sur Instagram, jour par jour</p></div>
+      <div class="fx-tabs" role="tablist" aria-label="Événement">
+        <button class="fx-tab" role="tab" id="fx-tab-pro_a" data-evt="pro_a" aria-selected="true" type="button">PRO A 2027</button>
+        <button class="fx-tab" role="tab" id="fx-tab-open" data-evt="open" aria-selected="false" type="button">Open des 10/12</button>
+      </div>
+    </div>
+
+    <div class="fx-panel" id="fx-pro_a">
+      <div class="fx-banner">
+        <div>
+          <p class="fx-kicker">Championnats de France par équipes</p>
+          <h3>PRO A 2027 : les Dames championnes de France</h3>
+          <p class="fx-period" id="fx-pa-period">—</p>
+        </div>
+        <span class="fx-trophy" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8"/></svg></span>
+      </div>
+      <div class="fx-kpis" id="fx-pa-kpis"></div>
+      <div class="rp-story">
+        <h3 class="rp-h3">La campagne, semaine après semaine</h3>
+        <div id="fx-weeks" class="rp-weeks dash-skeleton" data-source="evt_semaines"></div>
+      </div>
+      <div class="tc-grid">
+        <div class="tc-card fx-wide" id="c-fx-jours"><h3>Vues Instagram jour par jour</h3><p class="note">Les rencontres sont marquées sous les barres : orange plein à domicile, contour à l'extérieur, trophée pour la finale.</p><div class="tc-chart dash-skeleton" id="ch-fx-pa" data-source="evenements"></div></div>
+        <div class="tc-card" id="c-fx-abo"><h3>Nouveaux abonnés par jour</h3><p class="note">Instagram ne donne ce détail que pour les 30 derniers jours (depuis le 15 novembre).</p><div class="tc-chart dash-skeleton" id="ch-fx-abo" data-source="evenements"></div></div>
+        <div class="tc-card" id="c-fx-formats"><h3>Vidéos ou photos ?</h3><p class="note">Vues moyennes par contenu lié à la PRO A, selon le format</p><div class="tb-hbars dash-skeleton" id="hb-fx-formats" data-source="evt_formats"></div></div>
+      </div>
+      <div class="tc-grid">
+        <div class="tc-card" id="c-fx-topreels"><h3>Top 5 des vidéos</h3><p class="note">Reels liés à la PRO A, classés par vues</p><ol class="fx-top" id="fx-top-reels" data-source="evenements"></ol></div>
+        <div class="tc-card" id="c-fx-topposts"><h3>Top 5 des posts</h3><p class="note">Photos et carrousels liés à la PRO A, classés par vues</p><ol class="fx-top" id="fx-top-posts" data-source="evenements"></ol></div>
+      </div>
+      <div class="tc-card" id="c-fx-rencontres">
+        <h3>Rencontre par rencontre</h3><p class="note">Vues du compte le jour du match, abonnés gagnés ce jour-là et contenu le plus vu publié ce jour</p>
+        <div class="tc-scroll">
+          <table data-source="evt_matches" data-row-key="cle" id="t-fx-matches">
+            <thead><tr><th data-field="date">Date</th><th class="txt" data-field="label">Rencontre</th><th class="txt" data-field="lieu">Lieu</th><th data-field="vues_jour">Vues du jour</th><th data-field="abonnes_jour">Abonnés gagnés</th><th class="txt" data-field="top_titre">Contenu le plus vu</th><th data-field="top_vues">Vues</th></tr></thead><tbody></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="rp-lessons" id="fx-lessons" data-source="evt_lecons"></div>
+      <p class="tc-sub">Effet sur le site (pages PRO A, trafic venu des réseaux) : s'affichera dès que Google Analytics sera relié.</p>
+    </div>
+
+    <div class="fx-panel" id="fx-open" hidden>
+      <div class="fx-banner">
+        <div>
+          <p class="fx-kicker">38e Open International des 10/12 ans</p>
+          <h3>Événement à venir : du 19 décembre au 3 janvier</h3>
+          <p class="fx-period">Les chiffres 2026 s'afficheront ici au fil de l'événement, sur la période du 12 décembre au 17 janvier (une semaine avant, deux semaines après).</p>
+        </div>
+        <span class="fx-trophy" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.5 6.5c3 2 3 9 0 11M18.5 6.5c-3 2-3 9 0 11"/></svg></span>
+      </div>
+      <div class="fx-kpis" id="fx-op-kpis"></div>
+      <div class="tc-grid">
+        <div class="tc-card fx-wide" id="c-fx-open25"><h3>Édition 2025 : vues Instagram jour par jour</h3><p class="note">Du 12 décembre 2025 au 17 janvier 2026. La période du tournoi est surlignée.</p><div class="tc-chart dash-skeleton" id="ch-fx-op" data-source="evenements"></div></div>
+        <div class="tc-card" id="c-fx-optop"><h3>Édition 2025 : top 5 des contenus</h3><p class="note">Classés par vues</p><ol class="fx-top" id="fx-top-open" data-source="evenements"></ol></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="tf" id="temps-forts" aria-labelledby="tf-title">
+    <div>
+      <h2 class="tc-sec" id="tf-title">La saison en un coup d'œil</h2>
+      <p class="tc-take rp-season" id="takeaway" data-for="instagram">
+      Sur la saison 2025-2026, le compte Instagram est passé de <b class="dash-skeleton" data-source="ig_kpi" data-field="abonnes_debut" data-row="0">—</b> à <b class="dash-skeleton" data-source="ig_kpi" data-field="abonnes_fin" data-row="0">—</b> abonnés
+      (<b class="dash-skeleton" data-source="ig_kpi" data-field="gain_pct" data-row="0">—</b>). Chaque post touche en moyenne <b class="dash-skeleton" data-source="ig_eff" data-field="portee_par_post" data-row="0">—</b> comptes,
+      et le record de vues date de <b class="dash-skeleton tk-tf" data-source="temps_forts" data-field="mois_label" data-where="id=ig_vues">—</b>, avec <b class="dash-skeleton tk-tf" data-source="temps_forts" data-field="valeur" data-where="id=ig_vues">—</b>.
+    </p>
+      <p class="tc-take rp-season" id="takeaway-site" data-for="site" hidden>
+      Sur la saison 2025-2026, le site a reçu <b class="dash-skeleton" data-source="bilan_kpi" data-field="visiteurs" data-row="0">—</b> visiteurs uniques pour <b class="dash-skeleton" data-source="site_kpi" data-field="vues_saison" data-row="0">—</b> pages vues.
+      Le record de fréquentation date de <b class="dash-skeleton tk-tf" data-source="temps_forts" data-field="mois_label" data-where="id=site_vues">—</b>, avec <b class="dash-skeleton tk-tf" data-source="temps_forts" data-field="valeur" data-where="id=site_vues">—</b>, porté par <b class="dash-skeleton tk-tf" data-source="temps_forts" data-field="detail" data-where="id=site_page">—</b>.
+    </p>
+      <p class="tc-sub" id="tf-sub">Les records de septembre 2025 à septembre 2026. Sur chaque courbe, le point orange marque le mois du record.</p>
+    </div>
+    <div class="tf-block" data-for="instagram">
+    <h3 class="tf-group">Instagram &amp; Facebook</h3>
+    <div class="tf-grid">
+      <article class="tf-card" id="tf-ig_vues">
+        <div class="tf-top"><span class="tf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="tf-date dash-skeleton" data-source="temps_forts" data-field="mois_label" data-where="id=ig_vues">—</span></div>
+        <span class="tf-lab">Record de vues</span>
+        <span class="tf-val dash-skeleton" data-source="temps_forts" data-field="valeur" data-where="id=ig_vues">—</span>
+        <span class="tf-det" data-tfdet="ig_vues"></span>
+        <div class="tf-spark" data-tf="ig_vues"></div>
+      </article>
+      <article class="tf-card" id="tf-ig_portee">
+        <div class="tf-top"><span class="tf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg></span><span class="tf-date dash-skeleton" data-source="temps_forts" data-field="mois_label" data-where="id=ig_portee">—</span></div>
+        <span class="tf-lab">Record de portée</span>
+        <span class="tf-val dash-skeleton" data-source="temps_forts" data-field="valeur" data-where="id=ig_portee">—</span>
+        <span class="tf-det" data-tfdet="ig_portee"></span>
+        <div class="tf-spark" data-tf="ig_portee"></div>
+      </article>
+      <article class="tf-card" id="tf-ig_abonnes">
+        <div class="tf-top"><span class="tf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><path d="M19 8v6M16 11h6"/></svg></span><span class="tf-date dash-skeleton" data-source="temps_forts" data-field="mois_label" data-where="id=ig_abonnes">—</span></div>
+        <span class="tf-lab">Plus forte hausse d'abonnés</span>
+        <span class="tf-val dash-skeleton" data-source="temps_forts" data-field="valeur" data-where="id=ig_abonnes">—</span>
+        <span class="tf-det" data-tfdet="ig_abonnes"></span>
+        <div class="tf-spark" data-tf="ig_abonnes"></div>
+      </article>
+      <article class="tf-card" id="tf-ig_post">
+        <div class="tf-top"><span class="tf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></span><span class="tf-date dash-skeleton" data-source="temps_forts" data-field="mois_label" data-where="id=ig_post">—</span></div>
+        <span class="tf-lab">Post le plus vu</span>
+        <span class="tf-val dash-skeleton" data-source="temps_forts" data-field="valeur" data-where="id=ig_post">—</span>
+        <span class="tf-det" data-tfdet="ig_post"></span>
+        <div class="tf-spark" data-tf="ig_post"></div>
+      </article>
+    </div>
+    </div>
+    <div class="tf-block" data-for="site" hidden>
+    <h3 class="tf-group">Site internet</h3>
+    <div class="tf-grid">
+      <article class="tf-card" id="tf-site_vues">
+        <div class="tf-top"><span class="tf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span><span class="tf-date dash-skeleton" data-source="temps_forts" data-field="mois_label" data-where="id=site_vues">—</span></div>
+        <span class="tf-lab">Record de pages vues</span>
+        <span class="tf-val dash-skeleton" data-source="temps_forts" data-field="valeur" data-where="id=site_vues">—</span>
+        <span class="tf-det" data-tfdet="site_vues"></span>
+        <div class="tf-spark" data-tf="site_vues"></div>
+      </article>
+      <article class="tf-card" id="tf-site_uti">
+        <div class="tf-top"><span class="tf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-5.5 6.5-5.5s6.5 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.8"/><path d="M17 14.5c2.7 0 4.5 1.6 4.5 4.5"/></svg></span><span class="tf-date dash-skeleton" data-source="temps_forts" data-field="mois_label" data-where="id=site_uti">—</span></div>
+        <span class="tf-lab">Record de visiteurs</span>
+        <span class="tf-val dash-skeleton" data-source="temps_forts" data-field="valeur" data-where="id=site_uti">—</span>
+        <span class="tf-det" data-tfdet="site_uti"></span>
+        <div class="tf-spark" data-tf="site_uti"></div>
+      </article>
+      <article class="tf-card" id="tf-site_nouveaux">
+        <div class="tf-top"><span class="tf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/></svg></span><span class="tf-date dash-skeleton" data-source="temps_forts" data-field="mois_label" data-where="id=site_nouveaux">—</span></div>
+        <span class="tf-lab">Record de nouveaux visiteurs</span>
+        <span class="tf-val dash-skeleton" data-source="temps_forts" data-field="valeur" data-where="id=site_nouveaux">—</span>
+        <span class="tf-det" data-tfdet="site_nouveaux"></span>
+        <div class="tf-spark" data-tf="site_nouveaux"></div>
+      </article>
+      <article class="tf-card" id="tf-site_page">
+        <div class="tf-top"><span class="tf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg></span><span class="tf-date dash-skeleton" data-source="temps_forts" data-field="mois_label" data-where="id=site_page">—</span></div>
+        <span class="tf-lab">Page la plus consultée en un mois</span>
+        <span class="tf-val dash-skeleton" data-source="temps_forts" data-field="valeur" data-where="id=site_page">—</span>
+        <span class="tf-det" data-tfdet="site_page"></span>
+        <div class="tf-spark" data-tf="site_page"></div>
+      </article>
+    </div>
+    </div>
+  </section>
+
+
+
+
+  <div class="rp-sechead" id="analyse">
+    <h2 class="tc-sec">Analyse détaillée</h2>
+    <p class="tc-sub">Comparez deux mois, puis parcourez les courbes, les indicateurs d'efficacité et le bilan des publics.</p>
+  </div>
+  <div class="tc-subtabs" role="tablist" aria-label="Vue">
+    <button class="tc-sub-btn" role="tab" id="vue-perf" data-view="perf" aria-selected="true">Performances</button>
+    <button class="tc-sub-btn" role="tab" id="vue-bilan" data-view="bilan" aria-selected="false">Bilan</button>
+  </div>
+
+  <div class="tc-cmpbar" id="comparateur">
+    <span class="ttl">Comparer deux mois</span>
+    <label for="sel-a">Mois</label><select id="sel-a" class="tc-sel a" data-source="instagram"></select>
+    <label for="sel-b">vs</label><select id="sel-b" class="tc-sel" data-source="instagram"></select>
+    <span class="tc-btns">
+      <button class="tc-btn" id="btn-prev" type="button">vs mois précédent</button>
+      <button class="tc-btn" id="btn-n1" type="button">vs même mois N-1</button>
+      <button class="tc-btn" id="btn-swap" type="button">Inverser</button>
+    </span>
+  </div>
+
+  <!-- ============ INSTAGRAM ============ -->
+  <section class="tc-panel" id="instagram" role="tabpanel">
+    <div class="tc-view" data-view="perf">
+    <div class="tc-card" id="cmp-ig">
+      <h3 id="cmp-ig-title">Instagram : comparaison des deux mois</h3><p class="note" id="cmp-ig-note">Les mois choisis sont mis en avant dans les graphiques ci-dessous</p>
+      <div class="tc-scroll"><table class="tc-cmp" id="t-cmp-ig"><thead><tr><th>Indicateur</th><th class="a" id="cmp-ig-ha">—</th><th id="cmp-ig-hb">—</th><th>Évolution</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div>
+      <h2 class="tc-sec">Saison 2025-2026</h2>
+      <p class="tc-sub">Cumuls de septembre 2025 à août 2026, sauf les abonnés (dernier mois relevé)</p>
+    </div>
+    <div class="tc-tiles">
+      <div class="tc-tile"><span class="lab">Abonnés (dernier relevé)</span><span class="val dash-skeleton" data-source="ig_kpi" data-field="abonnes_fin" data-row="0">—</span><span class="dlt"><span id="ig-gain" data-source="ig_kpi" data-field="gain_abonnes" data-row="0">—</span> vs sept. 2025</span></div>
+      <div class="tc-tile"><span class="lab">Impressions</span><span class="val dash-skeleton" data-source="ig_kpi" data-field="impressions_saison" data-row="0">—</span><span class="dlt">vues cumulées des contenus</span></div>
+      <div class="tc-tile"><span class="lab">Portée</span><span class="val dash-skeleton" data-source="ig_kpi" data-field="portee_saison" data-row="0">—</span><span class="dlt">comptes touchés, cumul mensuel</span></div>
+      <div class="tc-tile"><span class="lab">Visites du profil</span><span class="val dash-skeleton" data-source="ig_kpi" data-field="visites_saison" data-row="0">—</span><span class="dlt">cumul</span></div>
+      <div class="tc-tile"><span class="lab">Likes</span><span class="val dash-skeleton" data-source="ig_kpi" data-field="likes_saison" data-row="0">—</span><span class="dlt"><span data-source="ig_kpi" data-field="pubs_saison" data-row="0">—</span> publications</span></div>
+      <div class="tc-tile"><span class="lab">Taux d'engagement moyen</span><span class="val dash-skeleton" data-source="ig_kpi" data-field="engagement_moyen" data-row="0">—</span><span class="dlt">likes ÷ abonnés, par mois</span></div>
+    </div>
+
+    <div class="tc-grid">
+      <div class="tc-card" id="c-abonnes"><h3>Total abonnés</h3><p class="note">Fin de chaque mois</p><div class="tc-chart dash-skeleton" id="ch-abonnes" data-source="instagram"></div></div>
+      <div class="tc-card" id="c-follows"><h3>Abonnés gagnés et perdus</h3><p class="note">Nouveaux abonnements et désabonnements par mois</p><div class="tc-legend" id="lg-follows"></div><div class="tc-chart dash-skeleton" id="ch-follows" data-source="instagram"></div></div>
+      <div class="tc-card" id="c-impr"><h3>Impressions et portée</h3><p class="note">Le pic d'octobre-novembre 2025 correspond à la PRO A</p><div class="tc-legend" id="lg-impr"></div><div class="tc-chart dash-skeleton" id="ch-impr" data-source="instagram"></div></div>
+      <div class="tc-card" id="c-eng"><h3>Taux d'engagement</h3><p class="note">Likes du mois ÷ total abonnés</p><div class="tc-chart dash-skeleton" id="ch-eng" data-source="instagram"></div></div>
+      <div class="tc-card" id="c-pubs"><h3>Publications par mois</h3><p class="note">Nombre de posts publiés</p><div class="tc-chart dash-skeleton" id="ch-pubs" data-source="instagram"></div></div>
+    </div>
+
+    <div>
+      <h2 class="tc-sec" id="efficacite-ig">Efficacité des contenus</h2>
+      <p class="tc-sub">Indicateurs calculés à partir de tes chiffres, saison 2025-2026</p>
+    </div>
+    <div class="tc-tiles">
+      <div class="tc-tile eff"><span class="lab">Portée par post</span><span class="val dash-skeleton" data-source="ig_eff" data-field="portee_par_post" data-row="0">—</span><span class="dlt">comptes touchés ÷ posts publiés</span></div>
+      <div class="tc-tile eff"><span class="lab">Likes par post</span><span class="val dash-skeleton" data-source="ig_eff" data-field="likes_par_post" data-row="0">—</span><span class="dlt">likes ÷ posts publiés</span></div>
+      <div class="tc-tile eff"><span class="lab">Nouveaux abonnés par post</span><span class="val dash-skeleton" data-source="ig_eff" data-field="abonnes_par_post" data-row="0">—</span><span class="dlt">solde d'abonnés ÷ posts</span></div>
+      <div class="tc-tile eff"><span class="lab">Visite → abonnement</span><span class="val dash-skeleton" data-source="ig_eff" data-field="conversion" data-row="0">—</span><span class="dlt">abonnements ÷ visites du profil</span></div>
+      <div class="tc-tile eff"><span class="lab">Désabonnements / mois</span><span class="val dash-skeleton" data-source="ig_eff" data-field="churn" data-row="0">—</span><span class="dlt">part des abonnés perdus, en moyenne</span></div>
+    </div>
+    <div class="tc-grid">
+      <div class="tc-card" id="c-ppost"><h3>Portée par post</h3><p class="note">Publier plus ne fait pas toujours monter la portée de chaque post</p><div class="tc-chart dash-skeleton" id="ch-ppost" data-source="ig_month"></div></div>
+      <div class="tc-card" id="c-conv"><h3>Conversion du profil</h3><p class="note">Part des visiteurs du profil qui s'abonnent</p><div class="tc-chart dash-skeleton" id="ch-conv" data-source="ig_month"></div></div>
+    </div>
+
+    <div class="tc-card" id="c-posts">
+      <h3>Meilleur post de chaque mois</h3><p class="note">Vues et likes du post. Les deux mois comparés sont encadrés.</p>
+      <div class="tc-posts dash-skeleton" id="g-posts" data-source="instagram"></div>
+    </div>
+
+    <div class="tc-card" id="c-ig-table">
+      <h3>Détail mensuel</h3><p class="note">Avec le meilleur post de chaque mois</p>
+      <details class="rp-more"><summary>Afficher le tableau mois par mois</summary>
+      <div class="tc-scroll">
+        <table data-source="instagram" data-row-key="mois" id="t-ig">
+          <thead><tr>
+            <th data-field="mois">Mois</th><th data-field="publications">Posts</th><th data-field="total_abonnes">Abonnés</th><th data-field="net_abonnes">Solde</th><th data-field="impressions">Impressions</th><th data-field="portee">Portée</th><th data-field="visites_profil">Visites profil</th><th data-field="likes">Likes</th><th data-field="taux_engagement">Engagement</th><th data-field="best_post_vues">Vues top post</th><th class="txt" data-field="best_post_url">Top post</th>
+          </tr></thead><tbody></tbody>
+        </table>
+      </div>
+      </details>
+    </div>
+    </div>
+    <div class="tc-view" data-view="bilan" hidden>
+    <div>
+      <h2 class="tc-sec" id="bilan-insta">Instagram : qui nous suit ?</h2>
+      <p class="tc-sub">Abonnés du compte tc_boulogne_billancourt, d'après Instagram (30 derniers jours au 26 octobre 2026)</p>
+    </div>
+    <div class="tc-tiles">
+      <div class="tc-tile"><span class="lab">Abonnés de Boulogne</span><span class="val dash-skeleton" data-source="ig_aud_kpi" data-field="part_boulogne" data-row="0">—</span><span class="dlt">part des abonnés du top 10 des villes</span></div>
+      <div class="tc-tile"><span class="lab">Âge le plus représenté</span><span class="val dash-skeleton" data-source="ig_aud_kpi" data-field="age_top" data-row="0">—</span><span class="dlt">tranche d’âge des abonnés</span></div>
+      <div class="tc-tile"><span class="lab">Abonnés de 35 à 54 ans</span><span class="val dash-skeleton" data-source="ig_aud_kpi" data-field="part_35_54" data-row="0">—</span><span class="dlt">part des abonnés</span></div>
+      <div class="tc-tile"><span class="lab">Hommes / femmes</span><span class="val dash-skeleton" data-source="ig_aud_kpi" data-field="genre" data-row="0">—</span><span class="dlt">parmi les abonnés dont le genre est connu</span></div>
+    </div>
+    <div class="tc-grid">
+      <div class="tc-card" id="c-igvilles"><h3>Où habitent les abonnés</h3><p class="note">Top 10 des villes</p><div class="tb-hbars dash-skeleton" id="hb-igvilles" data-source="ig_audience"></div></div>
+      <div class="tc-card" id="c-igage"><h3>Âge des abonnés</h3><p class="note">Hommes, femmes et genre non indiqué</p><div class="tc-legend" id="lg-igage"></div><div class="tb-hbars dash-skeleton" id="hb-igage" data-source="ig_age"></div></div>
+    </div>
+    </div>
+  </section>
+
+  <!-- ============ SITE ============ -->
+  <section class="tc-panel" id="site" role="tabpanel" hidden>
+    <div class="tc-view" data-view="perf">
+    <div class="tc-card" id="cmp-site">
+      <h3 id="cmp-site-title">Site : comparaison des deux mois</h3><p class="note" id="cmp-site-note">Les mois choisis sont mis en avant dans les graphiques ci-dessous</p>
+      <div class="tc-scroll"><table class="tc-cmp" id="t-cmp-site"><thead><tr><th>Indicateur</th><th class="a" id="cmp-site-ha">—</th><th id="cmp-site-hb">—</th><th>Évolution</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div>
+      <h2 class="tc-sec">Saison 2025-2026</h2>
+      <p class="tc-sub">Cumuls de septembre 2025 à août 2026</p>
+    </div>
+    <div class="tc-tiles">
+      <div class="tc-tile"><span class="lab">Pages vues</span><span class="val dash-skeleton" data-source="site_kpi" data-field="vues_saison" data-row="0">—</span><span class="dlt">cumul sur 12 mois</span></div>
+      <div class="tc-tile"><span class="lab">Utilisateurs actifs / mois</span><span class="val dash-skeleton" data-source="site_kpi" data-field="uti_moyen" data-row="0">—</span><span class="dlt">moyenne mensuelle</span></div>
+      <div class="tc-tile"><span class="lab">Nouveaux utilisateurs</span><span class="val dash-skeleton" data-source="site_kpi" data-field="nouveaux_saison" data-row="0">—</span><span class="dlt">cumul sur 12 mois</span></div>
+      <div class="tc-tile"><span class="lab">Trafic via recherche</span><span class="val dash-skeleton" data-source="site_kpi" data-field="part_search" data-row="0">—</span><span class="dlt">part des nouveaux utilisateurs</span></div>
+      <div class="tc-tile"><span class="lab">Vues en sept. 2026</span><span class="val dash-skeleton" data-source="site_kpi" data-field="vues_sept26" data-row="0">—</span><span class="dlt"><span id="site-evol" data-source="site_kpi" data-field="evol_sept" data-row="0">—</span> vs sept. 2025</span></div>
+    </div>
+
+    <div class="tc-grid">
+      <div class="tc-card" id="c-vues"><h3>Pages vues par mois</h3><p class="note">Décembre-janvier portés par l'Open des 10-12 ans et le live streaming</p><div class="tc-chart dash-skeleton" id="ch-vues" data-source="site"></div></div>
+      <div class="tc-card" id="c-users"><h3>Nouveaux visiteurs et visiteurs fidèles</h3><p class="note">Utilisateurs actifs par mois : fidèles = actifs − nouveaux</p><div class="tc-legend" id="lg-users"></div><div class="tc-chart dash-skeleton" id="ch-users" data-source="site_month"></div></div>
+      <div class="tc-card" id="c-src"><h3>D'où viennent les nouveaux visiteurs</h3><p class="note">Recherche, accès direct, sites référents, réseaux sociaux et assistants IA (ChatGPT…), d'après Google Analytics</p><div class="tc-legend" id="lg-src"></div><div class="tc-chart dash-skeleton" id="ch-src" data-source="site"></div></div>
+      <div class="tc-card" id="c-pages">
+        <h3>Pages les plus vues</h3><p class="note">Vues cumulées sur les mois où la page est dans le top 5. Clique sur une page pour l'ouvrir.</p>
+        <div class="tc-scroll">
+          <table data-source="top_pages" data-row-key="page" id="t-pages">
+            <thead><tr><th data-field="page">Page</th><th data-field="mois">Mois dans le top 5</th><th data-field="vues">Vues</th></tr></thead><tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h2 class="tc-sec" id="efficacite-site">Qualité du trafic</h2>
+      <p class="tc-sub">Indicateurs calculés à partir de tes chiffres, saison 2025-2026</p>
+    </div>
+    <div class="tc-tiles">
+      <div class="tc-tile eff"><span class="lab">Pages vues par visiteur</span><span class="val dash-skeleton" data-source="site_eff" data-field="pages_par_uti" data-row="0">—</span><span class="dlt">vues ÷ utilisateurs actifs</span></div>
+      <div class="tc-tile eff"><span class="lab">Visiteurs fidèles</span><span class="val dash-skeleton" data-source="site_eff" data-field="part_fideles" data-row="0">—</span><span class="dlt">part des actifs déjà venus</span></div>
+      <div class="tc-tile eff"><span class="lab">Poids de la page d'accueil</span><span class="val dash-skeleton" data-source="site_eff" data-field="part_accueil" data-row="0">—</span><span class="dlt">part des vues totales</span></div>
+      <div class="tc-tile eff"><span class="lab">Trafic via sites référents</span><span class="val dash-skeleton" data-source="site_eff" data-field="part_referral" data-row="0">—</span><span class="dlt">liens depuis d'autres sites</span></div>
+      <div class="tc-tile eff"><span class="lab">Trafic via réseaux sociaux</span><span class="val dash-skeleton" data-source="site_eff" data-field="part_social" data-row="0">—</span><span class="dlt">Instagram, Facebook… vers le site</span></div>
+    </div>
+    <div class="tc-grid">
+      <div class="tc-card" id="c-ppu"><h3>Pages vues par visiteur</h3><p class="note">Plus c'est haut, plus les visiteurs explorent le site</p><div class="tc-chart dash-skeleton" id="ch-ppu" data-source="site_month"></div></div>
+      <div class="tc-card" id="c-cross"><h3>Instagram et site, même tendance ?</h3><p class="note">Portée Instagram et utilisateurs du site, 100 = moyenne de la saison</p><div class="tc-legend" id="lg-cross"></div><div class="tc-chart dash-skeleton" id="ch-cross" data-source="cross"></div></div>
+    </div>
+
+    <div class="tc-card" id="c-site-table">
+      <h3>Détail mensuel</h3><p class="note">Sources de trafic et page la plus vue après l'accueil</p>
+      <details class="rp-more"><summary>Afficher le tableau mois par mois</summary>
+      <div class="tc-scroll">
+        <table data-source="site" data-row-key="mois" id="t-site">
+          <thead><tr>
+            <th data-field="mois">Mois</th><th data-field="total_vues">Vues</th><th data-field="utilisateurs_actifs">Uti. actifs</th><th data-field="nouveaux_utilisateurs">Nouveaux uti.</th><th data-field="src_search">Recherche</th><th data-field="src_direct">Direct</th><th data-field="src_referral">Référents</th><th data-field="src_social">Réseaux soc.</th><th data-field="src_ai">IA</th><th class="txt" data-field="p2_nom">Page n°2</th><th data-field="p2_vues">Vues page n°2</th>
+          </tr></thead><tbody></tbody>
+        </table>
+      </div>
+      </details>
+    </div>
+    </div>
+    <div class="tc-view" data-view="bilan" hidden>
+    <div>
+      <h2 class="tc-sec" id="bilan-site">Site internet : qui sont nos visiteurs ?</h2>
+      <p class="tc-sub">Saison 2025-2026 (septembre 2025 à août 2026), d'après Google Analytics</p>
+    </div>
+    <div class="tc-tiles">
+      <div class="tc-tile"><span class="lab">Visiteurs uniques</span><span class="val dash-skeleton" data-source="bilan_kpi" data-field="visiteurs" data-row="0">—</span><span class="dlt">personnes différentes sur la saison</span></div>
+      <div class="tc-tile"><span class="lab">Visites</span><span class="val dash-skeleton" data-source="bilan_kpi" data-field="visites" data-row="0">—</span><span class="dlt">sessions sur le site</span></div>
+      <div class="tc-tile"><span class="lab">Visites engagées</span><span class="val dash-skeleton" data-source="bilan_kpi" data-field="part_engagees" data-row="0">—</span><span class="dlt">plus de 10 s, 2 pages ou une action</span></div>
+      <div class="tc-tile"><span class="lab">Durée moyenne</span><span class="val dash-skeleton" data-source="bilan_kpi" data-field="duree" data-row="0">—</span><span class="dlt">par visiteur</span></div>
+      <div class="tc-tile"><span class="lab">Sur mobile</span><span class="val dash-skeleton" data-source="bilan_kpi" data-field="part_mobile" data-row="0">—</span><span class="dlt">part des visiteurs</span></div>
+    </div>
+    <div class="tc-grid">
+      <div class="tc-card" id="c-liens"><h3>Où les visiteurs cliquent en quittant le site</h3><p class="note">Clics vers d'autres sites. Ce sont les services les plus utilisés depuis tcbb.org.</p><div class="tb-hbars dash-skeleton" id="hb-liens" data-source="ga_bilan"></div></div>
+      <div class="tc-card" id="c-villes"><h3>D'où viennent les visiteurs</h3><p class="note">Visiteurs uniques par ville. <span id="villes-ns">—</span> visiteurs sans ville connue ne sont pas affichés.</p><div class="tb-hbars dash-skeleton" id="hb-villes" data-source="ga_bilan"></div></div>
+      <div class="tc-card" id="c-appareils"><h3>Mobile ou ordinateur ?</h3><p class="note">Répartition des visiteurs, puis part de visites engagées par appareil</p><div class="tb-split dash-skeleton" id="sp-appareils" data-source="ga_bilan"></div><div class="tb-hbars" id="hb-appareils" data-source="ga_bilan"></div></div>
+      <div class="tc-card" id="c-jours"><h3>Quel jour les visiteurs viennent</h3><p class="note">Visites par jour de la semaine sur la saison</p><div class="tb-hbars dash-skeleton" id="hb-jours" data-source="ga_bilan"></div></div>
+      <div class="tc-card" id="c-reseaux"><h3>Les réseaux sociaux qui amènent du monde</h3><p class="note">Visites arrivées sur le site depuis chaque réseau</p><div class="tb-hbars dash-skeleton" id="hb-reseaux" data-source="social_grp"></div></div>
+      <div class="tc-card" id="c-engmois"><h3>Qualité des visites mois par mois</h3><p class="note">Part des visites engagées. Les mois d'événements retiennent mieux les visiteurs.</p><div class="tc-chart dash-skeleton" id="ch-engmois" data-source="ga_engagement"></div></div>
+    </div>
+
+    </div>
+  </section>
+
+
+  <div class="tc-card" id="c-notes">
+    <details class="rp-more"><summary>Notes sur les données et points à vérifier</summary>
+    <ul class="tc-notes">
+      <li>Instagram, septembre 2026 : les vues et la portée, copiées de juin 2026, ont été remplacées le 23 octobre 2026 par les chiffres d'Instagram (56 550 vues, 5 669 comptes touchés).</li>
+      <li>Instagram, septembre 2026 : les visites du profil sont encore identiques à juin 2026 et les likes à juillet 2026. Instagram ne donne pas ces chiffres de la même façon, donc ils n'ont pas été corrigés. Les cumuls de la saison s'arrêtent à août 2026.</li>
+      <li>Instagram, août 2026 : les likes sont identiques à juin 2026, probablement un copier-coller, à vérifier.</li>
+      <li>Site, août 2026 : les utilisateurs de la page « Enseignement » (9,4 dans le fichier) ont été corrigés à 901 d'après Google Analytics.</li>
+      <li>Décembre 2026 est en cours : chiffres Instagram du 1er au 14 décembre seulement, à compléter début janvier. Novembre et décembre viennent directement d'Instagram ; le total d'abonnés de fin novembre est estimé (total d'octobre + solde de novembre). Le site n'est pas encore à jour pour ces deux mois.</li>
+      <li>Octobre 2026, ajouté le 4 novembre 2026 directement depuis Instagram et Google Analytics. Instagram : vues, portée, likes et meilleur post viennent des posts publiés en octobre. Les abonnés sont le total relevé le 3 novembre. Les visites du profil ne sont pas fournies sous la même forme et restent vides.</li>
+      <li>Site, octobre 2026 : Google Analytics enregistre environ 2,5 fois moins de visiteurs par jour à partir du 3 octobre (environ 150 par jour, contre 370 avant), sans remonter ensuite. Une baisse aussi brutale vient souvent d'un changement technique (bandeau cookies, balise de suivi) plutôt que d'une vraie chute de fréquentation. À vérifier avant de présenter ce mois.</li>
+      <li>Site, depuis le 26 octobre 2026 : pages vues, utilisateurs actifs, nouveaux utilisateurs et sources de trafic viennent directement de Google Analytics. L'ancien « Total vues » du fichier était environ 2,8 fois plus haut, car il comptait probablement les événements et non les pages vues. Le top 5 des pages reste celui du fichier, qui correspond à Google Analytics à quelques % près.</li>
+    </ul>
+    </details>
+  </div>
+  </main>
+</div>
+
+<script>
+window.TC = (() => {
+  const M = ['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+  const ML = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+  const mShort = s => { const [y, m] = s.split('-'); return M[+m - 1] + ' ' + y.slice(2); };
+  const mLong = s => { const [y, m] = s.split('-'); return ML[+m - 1] + ' ' + y; };
+  const nf = new Intl.NumberFormat('fr-FR');
+  const cf = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 });
+  const big = v => Math.abs(v) >= 10000 ? cf.format(v) : nf.format(v);
+  const pct = v => (v * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + ' %';
+  const signed = (v, f) => (v > 0 ? '+' : v < 0 ? '−' : '') + f(Math.abs(v));
+
+  function fail(el) { el.innerHTML = ''; const d = document.createElement('div'); d.className = 'tc-fail'; d.textContent = 'Échec du chargement'; el.appendChild(d); }
+
+  function legend(el, series) {
+    if (!el) return; el.innerHTML = '';
+    series.forEach(s => { const sp = document.createElement('span'); const i = document.createElement('i'); i.style.background = s.color; sp.appendChild(i); sp.appendChild(document.createTextNode(s.name)); el.appendChild(sp); });
+  }
+
+  // Generic monthly chart: bars (grouped or stacked) and/or lines on one y scale.
+  function chart(box, rows, opt) {
+    box.innerHTML = '';
+    const W = box.clientWidth; if (!W) return;
+    const H = 240, fmt = opt.fmt || nf.format, axisFmt = opt.axisFmt || big;
+    const HL = window.TC_HL || [], dim = m => HL.length && !HL.includes(m) ? 0.4 : 1;
+    const bars = opt.series.filter(s => s.type === 'bar'), lines = opt.series.filter(s => s.type === 'line');
+    let max;
+    if (opt.stacked) max = d3.max(rows, r => d3.sum(bars, s => r[s.key]));
+    else max = d3.max(rows, r => d3.max(opt.series, s => r[s.key]));
+    let min = 0;
+    if (opt.fromMin) { const mn = d3.min(rows, r => d3.min(opt.series, s => r[s.key])); min = mn - (max - mn) * 0.15; }
+    const y = d3.scaleLinear([min, max], [H - 24, 8]).nice(5);
+    const svg = d3.select(box).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H);
+    const ticks = y.ticks(5);
+    const meas = svg.append('g').attr('font-size', 'var(--cds-font-size-caption)');
+    let lw = 0; ticks.forEach(t => { const tx = meas.append('text').text(axisFmt(t)); lw = Math.max(lw, tx.node().getComputedTextLength()); }); meas.remove();
+    const ml = Math.max(Math.ceil(lw) + 10, 26), mr = 26;
+    const x = d3.scaleBand(rows.map(r => r.mois), [ml, W - mr]).paddingInner(0.28).paddingOuter(0.1);
+    const g = svg.append('g');
+    g.selectAll('line.grid').data(ticks).join('line').attr('x1', ml).attr('x2', W - mr).attr('y1', d => y(d)).attr('y2', d => y(d)).style('stroke', 'var(--cds-chart-grid)').attr('stroke-width', 1);
+    g.selectAll('text.yt').data(ticks).join('text').attr('x', ml - 8).attr('y', d => y(d)).attr('dy', '0.32em').attr('text-anchor', 'end').style('fill', 'var(--color-fg-muted)').attr('font-size', 'var(--cds-font-size-caption)').text(d => axisFmt(d));
+    const step = Math.max(1, Math.ceil(rows.length * 46 / (W - ml - mr)));
+    g.selectAll('text.xt').data(rows.filter((r, i) => i % step === 0)).join('text').attr('x', r => x(r.mois) + x.bandwidth() / 2).attr('y', H - 6).attr('text-anchor', 'middle').style('fill', 'var(--color-fg-muted)').attr('font-size', 'var(--cds-font-size-caption)').text(r => mShort(r.mois));
+    g.append('line').attr('x1', ml).attr('x2', W - mr).attr('y1', y(min < 0 ? 0 : y.domain()[0])).attr('y2', y(min < 0 ? 0 : y.domain()[0])).style('stroke', 'var(--cds-chart-axis)');
+
+    if (bars.length) {
+      if (opt.stacked) {
+        const st = d3.stack().keys(bars.map(s => s.key))(rows);
+        st.forEach((layer, li) => {
+          g.selectAll(null).data(layer).join('rect').attr('x', d => x(d.data.mois) + Math.max(0, (x.bandwidth() - 32) / 2)).attr('width', Math.min(32, x.bandwidth()))
+            .attr('opacity', d => dim(d.data.mois)).attr('y', d => y(d[1])).attr('height', d => Math.max(0, y(d[0]) - y(d[1]) - (li < st.length - 1 ? 0 : 0))).style('fill', bars[li].color);
+        });
+      } else {
+        const sub = d3.scaleBand(bars.map(s => s.key), [0, Math.min(x.bandwidth(), 32 * bars.length + 4 * (bars.length - 1))]).paddingInner(bars.length > 1 ? 0.15 : 0);
+        const off = (x.bandwidth() - sub.range()[1]) / 2;
+        bars.forEach(s => {
+          g.selectAll(null).data(rows).join('rect').attr('x', r => x(r.mois) + off + sub(s.key)).attr('width', sub.bandwidth())
+            .attr('opacity', r => dim(r.mois)).attr('y', r => y(r[s.key])).attr('height', r => Math.max(0, y(y.domain()[0]) - y(r[s.key]))).attr('rx', Math.min(4, sub.bandwidth() / 2)).style('fill', s.color);
+        });
+      }
+    }
+    lines.forEach(s => {
+      const cx = r => x(r.mois) + x.bandwidth() / 2;
+      g.append('path').datum(rows).attr('fill', 'none').style('stroke', s.color).attr('stroke-width', 2).attr('stroke-linecap', 'round').attr('stroke-linejoin', 'round')
+        .attr('d', d3.line().defined(r => r[s.key] != null).x(cx).y(r => y(r[s.key])));
+      g.selectAll(null).data(rows.filter(r => r[s.key] != null)).join('circle').attr('cx', cx).attr('cy', r => y(r[s.key])).attr('r', r => HL.includes(r.mois) ? 5 : 2.5).style('fill', s.color);
+    });
+
+    const tip = document.createElement('div'); tip.className = 'tc-tip'; tip.hidden = true; box.appendChild(tip);
+    const hl = g.append('rect').style('fill', 'var(--cds-chart-grid)').attr('opacity', 0).attr('pointer-events', 'none').lower();
+    g.selectAll(null).data(rows).join('rect').attr('x', r => x(r.mois) - x.step() * x.paddingInner() / 2).attr('width', x.step()).attr('y', 0).attr('height', H - 24).attr('fill', 'transparent')
+      .on('mousemove', function (ev, r) {
+        hl.attr('x', x(r.mois) - x.step() * x.paddingInner() / 2).attr('width', x.step()).attr('y', 8).attr('height', H - 32).attr('opacity', .6);
+        tip.innerHTML = ''; tip.hidden = false;
+        const d = document.createElement('div'); d.className = 'd'; d.textContent = mLong(r.mois); tip.appendChild(d);
+        opt.series.forEach(s => { const l = document.createElement('div'); if (opt.series.length > 1) { const i = document.createElement('i'); i.style.background = s.color; l.appendChild(i); } l.appendChild(document.createTextNode(s.name + ' : ' + (r[s.key] == null ? '—' : fmt(r[s.key])))); tip.appendChild(l); });
+        const [px, py] = d3.pointer(ev, box); const tw = tip.offsetWidth;
+        tip.style.left = Math.max(0, Math.min(W - tw, px + 12 + tw > W ? px - tw - 12 : px + 12)) + 'px';
+        tip.style.top = Math.max(0, py - 40) + 'px';
+      })
+      .on('mouseleave', () => { tip.hidden = true; hl.attr('opacity', 0); });
+  }
+
+  // Page addresses given by Charles (fixed reference, not data)
+  const URLS = {
+    "page d'accueil": 'https://www.tcbb.org/',
+    'open des 10-12': 'https://www.tcbb.org/open-10-12/',
+    'pro a': 'https://www.tcbb.org/pro-a/',
+    'le club': 'https://www.tcbb.org/le-club/',
+    'enseignement': 'https://www.tcbb.org/enseignement/',
+    'infrastructures': 'https://www.tcbb.org/infrastructures/',
+    'actus sportives': 'https://www.tcbb.org/category/actus-sportives/',
+    'contact': 'https://www.tcbb.org/contact/',
+    'fitness': 'https://www.tcbb.org/fitness/',
+    'actualités & animations': 'https://www.tcbb.org/category/actualites-animations/',
+    'acutalités & animations': 'https://www.tcbb.org/category/actualites-animations/',
+    'message de rentrée aux adhérents': 'https://www.tcbb.org/message-de-rentree-aux-adherents/',
+    'tcbb infos': 'https://www.tcbb.org/newsletter-tcbb/tcbb-infos-septembre-2025/',
+    'école de tennis': 'https://www.tcbb.org/ecole-de-tennis-2026-2027-les-reinscriptions-sont-lancees/',
+    'live streaming on : article': 'https://www.tcbb.org/open-international-des-10-12-ans-%C2%B7-le-tableau-final-est-lance-live-streaming-on/',
+    'article : championnats de france pro a, rendez-vous samedi et dimanche dès 10h à le gallo !': 'https://www.tcbb.org/championnats-de-france-pro-a-bientot-le-debut-dune-nouvelle-campagne/'
+  };
+  function pageCell(td, name) {
+    const u = URLS[String(name).trim().toLowerCase()];
+    if (!u) { td.textContent = name; return; }
+    const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; a.className = 'tc-plink'; a.textContent = name; td.appendChild(a);
+  }
+
+  return { pageCell, mShort, mLong, nf, cf, big, pct, signed, chart, legend, fail };
+})();
+</script>
+
+<script>
+dash.calc('ig_kpi', {
+  title: 'Instagram, saison 2025-2026',
+  description: 'Cumuls de sept. 2025 à août 2026 et évolution des abonnés entre sept. 2025 et sept. 2026.',
+  inputs: ['instagram'],
+  fn: (instagram) => {
+    const s = instagram.filter(r => r.mois >= '2025-09' && r.mois <= '2026-08');
+    const sum = k => s.reduce((a, r) => a + Number(r[k]), 0);
+    const first = instagram.find(r => r.mois === '2025-09'), last = instagram[instagram.length - 1];
+    return [{
+      abonnes_debut: first.total_abonnes, abonnes_fin: last.total_abonnes,
+      gain_abonnes: last.total_abonnes - first.total_abonnes,
+      gain_pct: (last.total_abonnes - first.total_abonnes) / first.total_abonnes,
+      impressions_saison: sum('impressions'), portee_saison: sum('portee'), visites_saison: sum('visites_profil'),
+      likes_saison: sum('likes'), pubs_saison: sum('publications'),
+      engagement_moyen: sum('taux_engagement') / s.length
+    }];
+  }
+});
+dash.calc('site_kpi', {
+  title: 'Site, saison 2025-2026',
+  description: 'Cumuls de sept. 2025 à août 2026 et vues de sept. 2026 comparées à sept. 2025.',
+  inputs: ['site'],
+  fn: (site) => {
+    const s = site.filter(r => r.mois >= '2025-09' && r.mois <= '2026-08');
+    const sum = k => s.reduce((a, r) => a + Number(r[k]), 0);
+    const a = site.find(r => r.mois === '2025-09'), b = site.find(r => r.mois === '2026-09');
+    const src = sum('src_search') + sum('src_direct') + sum('src_referral') + sum('src_social') + sum('src_ai') + sum('src_autre');
+    return [{
+      vues_saison: sum('total_vues'), uti_moyen: Math.round(sum('utilisateurs_actifs') / s.length),
+      nouveaux_saison: sum('nouveaux_utilisateurs'), part_search: sum('src_search') / src,
+      vues_sept26: b.total_vues, evol_sept: (b.total_vues - a.total_vues) / a.total_vues
+    }];
+  }
+});
+dash.calc('top_pages', {
+  title: 'Pages les plus vues',
+  description: 'Vues des pages du top 5 mensuel, regroupées par nom de page sur les 13 mois.',
+  inputs: ['site'],
+  fn: (site) => {
+    const m = new Map();
+    site.forEach(r => [1, 2, 3, 4, 5].forEach(i => {
+      const raw = String(r['p' + i + '_nom']).trim();
+      const k = raw.toLowerCase().replace('acutalités', 'actualités');
+      const e = m.get(k) || { page: raw.charAt(0).toUpperCase() + raw.slice(1).replace('Acutalités', 'Actualités'), vues: 0, mois: 0 };
+      e.vues += Number(r['p' + i + '_vues']); e.mois += 1; m.set(k, e);
+    }));
+    return [...m.values()].sort((a, b) => b.vues - a.vues);
+  }
+});
+
+
+dash.calc('ig_eff', {
+  title: 'Efficacité Instagram',
+  description: 'Ratios par post, conversion du profil et désabonnements, de sept. 2025 à août 2026.',
+  inputs: ['instagram'],
+  fn: (instagram) => {
+    const s = instagram.filter(r => r.mois >= '2025-09' && r.mois <= '2026-08');
+    const sum = k => s.reduce((a, r) => a + Number(r[k]), 0);
+    return [{
+      portee_par_post: Math.round(sum('portee') / sum('publications')),
+      likes_par_post: Math.round(sum('likes') / sum('publications')),
+      abonnes_par_post: Math.round(sum('net_abonnes') / sum('publications') * 10) / 10,
+      conversion: sum('follows') / sum('visites_profil'),
+      churn: s.reduce((a, r) => a + r.unfollows / r.total_abonnes, 0) / s.length
+    }];
+  }
+});
+dash.calc('ig_month', {
+  title: 'Efficacité Instagram par mois',
+  description: 'Portée par post et part des visiteurs du profil qui s’abonnent, chaque mois.',
+  inputs: ['instagram'],
+  fn: (instagram) => instagram.map(r => ({
+    mois: r.mois,
+    portee_post: Math.round(r.portee / r.publications),
+    conversion: r.visites_profil ? r.follows / r.visites_profil : null
+  }))
+});
+dash.calc('site_eff', {
+  title: 'Qualité du trafic du site',
+  description: 'Pages par visiteur, part de visiteurs fidèles, poids de l’accueil, des sites référents et des réseaux sociaux, sept. 2025 à août 2026.',
+  inputs: ['site'],
+  fn: (site) => {
+    const s = site.filter(r => r.mois >= '2025-09' && r.mois <= '2026-08');
+    const sum = k => s.reduce((a, r) => a + Number(r[k]), 0);
+    const src = sum('src_search') + sum('src_direct') + sum('src_referral') + sum('src_social') + sum('src_ai') + sum('src_autre');
+    return [{
+      part_social: sum('src_social') / src,
+      pages_par_uti: Math.round(sum('total_vues') / sum('utilisateurs_actifs') * 10) / 10,
+      part_fideles: (sum('utilisateurs_actifs') - sum('nouveaux_utilisateurs')) / sum('utilisateurs_actifs'),
+      part_accueil: sum('p1_vues') / sum('total_vues'),
+      part_referral: sum('src_referral') / src
+    }];
+  }
+});
+dash.calc('site_month', {
+  title: 'Visiteurs du site par mois',
+  description: 'Nouveaux et fidèles (actifs moins nouveaux) et pages vues par visiteur, chaque mois.',
+  inputs: ['site'],
+  fn: (site) => site.map(r => ({
+    mois: r.mois,
+    nouveaux: r.nouveaux_utilisateurs,
+    fideles: r.utilisateurs_actifs - r.nouveaux_utilisateurs,
+    pages_par_uti: Math.round(r.total_vues / r.utilisateurs_actifs * 10) / 10
+  }))
+});
+dash.calc('cross', {
+  title: 'Instagram et site en indice',
+  description: 'Portée Instagram et utilisateurs actifs du site, ramenés à 100 = moyenne de sept. 2025 à août 2026.',
+  inputs: ['instagram', 'site'],
+  fn: (instagram, site) => {
+    const avg = (rows, k) => { const s = rows.filter(r => r.mois >= '2025-09' && r.mois <= '2026-08'); return s.reduce((a, r) => a + r[k], 0) / s.length; };
+    const ai = avg(instagram, 'portee'), as = avg(site, 'utilisateurs_actifs');
+    return instagram.map(r => {
+      const w = site.find(x => x.mois === r.mois);
+      return { mois: r.mois, ig_idx: Math.round(r.portee / ai * 100), site_idx: w ? Math.round(w.utilisateurs_actifs / as * 100) : null };
+    }).filter(r => r.site_idx !== null);
+  }
+});
+
+dash.calc('ig_evol', {
+  title: 'Instagram, écart entre deux mois',
+  description: 'Pour chaque paire de mois (a comparé à b) : évolution en % des volumes, écart en points du taux d’engagement, écart en nombre du solde d’abonnés.',
+  inputs: ['instagram', 'ig_month'],
+  fn: (instagram, ig_month) => {
+    const rel = (x, y) => (x == null || !y) ? null : (x - y) / y, out = [];
+    instagram.forEach(a => instagram.forEach(b => {
+      if (a.mois === b.mois) return;
+      const pa = ig_month.find(r => r.mois === a.mois), pb = ig_month.find(r => r.mois === b.mois);
+      out.push({ a: a.mois, b: b.mois,
+        publications: rel(a.publications, b.publications), total_abonnes: rel(a.total_abonnes, b.total_abonnes),
+        net_abonnes: a.net_abonnes - b.net_abonnes, impressions: rel(a.impressions, b.impressions),
+        portee: rel(a.portee, b.portee), visites_profil: rel(a.visites_profil, b.visites_profil),
+        likes: rel(a.likes, b.likes), taux_engagement: a.taux_engagement - b.taux_engagement,
+        portee_post: rel(pa.portee_post, pb.portee_post), conversion: pa.conversion == null || pb.conversion == null ? null : pa.conversion - pb.conversion });
+    }));
+    return out;
+  }
+});
+dash.calc('site_evol', {
+  title: 'Site, écart entre deux mois',
+  description: 'Pour chaque paire de mois (a comparé à b) : évolution en % des vues, utilisateurs, sources de trafic et pages par visiteur.',
+  inputs: ['site', 'site_month'],
+  fn: (site, site_month) => {
+    const rel = (x, y) => (x == null || !y) ? null : (x - y) / y, out = [];
+    site.forEach(a => site.forEach(b => {
+      if (a.mois === b.mois) return;
+      const ma = site_month.find(r => r.mois === a.mois), mb = site_month.find(r => r.mois === b.mois);
+      out.push({ a: a.mois, b: b.mois,
+        total_vues: rel(a.total_vues, b.total_vues), utilisateurs_actifs: rel(a.utilisateurs_actifs, b.utilisateurs_actifs),
+        nouveaux_utilisateurs: rel(a.nouveaux_utilisateurs, b.nouveaux_utilisateurs), fideles: rel(ma.fideles, mb.fideles),
+        pages_par_uti: rel(ma.pages_par_uti, mb.pages_par_uti), p1_vues: rel(a.p1_vues, b.p1_vues),
+        src_search: rel(a.src_search, b.src_search), src_direct: rel(a.src_direct, b.src_direct), src_referral: rel(a.src_referral, b.src_referral), src_social: rel(a.src_social, b.src_social), src_ai: rel(a.src_ai, b.src_ai) });
+    }));
+    return out;
+  }
+});
+
+dash.calc('mois_rangs', {
+  title: 'Classement des mois',
+  description: 'Pour chaque mois : rang pour les vues Instagram et les pages vues du site (1 = meilleur), portée par post rapportée à la moyenne, part de nouveaux parmi les visiteurs actifs.',
+  inputs: ['instagram', 'site', 'ig_month'],
+  fn: (instagram, site, ig_month) => {
+    const rank = (rows, k, m) => rows.filter(r => r[k] > rows.find(x => x.mois === m)[k]).length + 1;
+    const avgpp = ig_month.reduce((a, r) => a + r.portee_post, 0) / ig_month.length;
+    return instagram.map(r => {
+      const s = site.find(x => x.mois === r.mois), p = ig_month.find(x => x.mois === r.mois);
+      return { mois: r.mois, n: instagram.length, ig_vues_rang: rank(instagram, 'impressions', r.mois),
+        site_vues_rang: s ? rank(site, 'total_vues', r.mois) : null, ig_pp_ratio: Math.round(p.portee_post / avgpp * 10) / 10,
+        part_nouveaux: s ? s.nouveaux_utilisateurs / s.utilisateurs_actifs : null };
+    });
+  }
+});
+
+(() => {
+  const T = window.TC;
+  const C = () => ['var(--tc-accent)', 'var(--tc-accent-2)', 'var(--tc-accent-3)', 'var(--tc-accent)'];
+  const $ = id => document.getElementById(id);
+  const sk = (el, on) => el.classList.toggle('dash-skeleton', on);
+
+  function fillMarks(id, fmts) {
+    const d = dash.data(id), row = d.status === 'ok' ? d.data[0] : null;
+    document.querySelectorAll(`[data-source="${id}"][data-field]:not(th)`).forEach(el => {
+      if (row) { const f = el.dataset.field; el.textContent = (fmts[f] || T.big)(row[f]); sk(el, false); }
+      else { el.textContent = '—'; sk(el, d.status === 'loading'); }
+    });
+    return row;
+  }
+  function tone(el, v) { el.classList.toggle('up', v > 0); el.classList.toggle('down', v < 0); }
+
+  const months = () => { const d = dash.data('instagram'); return d.status === 'ok' ? d.data.map(r => r.mois) : []; };
+  const prevMonth = m => { const [y, mo] = m.split('-').map(Number); const d = new Date(Date.UTC(y, mo - 2, 1)); return d.toISOString().slice(0, 7); };
+  const n1 = m => (Number(m.slice(0, 4)) - 1) + m.slice(4);
+  const selA = $('sel-a'), selB = $('sel-b');
+  const pick = () => { const p = dash.params(), ms = months(); let a = p.mois_a, b = p.mois_b; if (!ms.includes(a)) a = ms[ms.length - 1]; if (!ms.includes(b) || b === a) b = ms.find(m => m !== a); return [a, b]; };
+  const setAB = (a, b) => { const ms = months(); if (ms.includes(a) && ms.includes(b) && a !== b) dash.setParams({ mois_a: a, mois_b: b }); };
+  selA.addEventListener('change', () => { const [, b] = pick(); setAB(selA.value, selA.value === b ? pick()[0] : b); });
+  selB.addEventListener('change', () => { const [a] = pick(); setAB(a, selB.value); });
+  $('btn-prev').addEventListener('click', () => { const [a] = pick(); setAB(a, prevMonth(a)); });
+  $('btn-n1').addEventListener('click', () => { const [a] = pick(); setAB(a, n1(a)); });
+  $('btn-swap').addEventListener('click', () => { const [a, b] = pick(); setAB(b, a); });
+
+  const IG_M = [
+    ['Publications', 'instagram', 'publications', 'rel', v => T.nf.format(v)],
+    ['Total abonnés', 'instagram', 'total_abonnes', 'rel', v => T.nf.format(v)],
+    ['Solde d\'abonnés', 'instagram', 'net_abonnes', 'abs', v => T.signed(v, x => T.nf.format(x))],
+    ['Impressions', 'instagram', 'impressions', 'rel', v => T.nf.format(v)],
+    ['Portée', 'instagram', 'portee', 'rel', v => T.nf.format(v)],
+    ['Portée par post', 'ig_month', 'portee_post', 'rel', v => T.nf.format(v)],
+    ['Visites du profil', 'instagram', 'visites_profil', 'rel', v => T.nf.format(v)],
+    ['Visite → abonnement', 'ig_month', 'conversion', 'pts', T.pct],
+    ['Likes', 'instagram', 'likes', 'rel', v => T.nf.format(v)],
+    ['Taux d\'engagement', 'instagram', 'taux_engagement', 'pts', T.pct]
+  ];
+  const SITE_M = [
+    ['Pages vues', 'site', 'total_vues', 'rel', v => T.nf.format(v)],
+    ['Utilisateurs actifs', 'site', 'utilisateurs_actifs', 'rel', v => T.nf.format(v)],
+    ['Nouveaux utilisateurs', 'site', 'nouveaux_utilisateurs', 'rel', v => T.nf.format(v)],
+    ['Visiteurs fidèles', 'site_month', 'fideles', 'rel', v => T.nf.format(v)],
+    ['Pages vues par visiteur', 'site_month', 'pages_par_uti', 'rel', v => v.toLocaleString('fr-FR', { maximumFractionDigits: 1 })],
+    ['Vues de la page d\'accueil', 'site', 'p1_vues', 'rel', v => T.nf.format(v)],
+    ['Nouveaux via recherche', 'site', 'src_search', 'rel', v => T.nf.format(v)],
+    ['Nouveaux en accès direct', 'site', 'src_direct', 'rel', v => T.nf.format(v)],
+    ['Nouveaux via sites référents', 'site', 'src_referral', 'rel', v => T.nf.format(v)],
+    ['Nouveaux via réseaux sociaux', 'site', 'src_social', 'rel', v => T.nf.format(v)],
+    ['Nouveaux via assistants IA', 'site', 'src_ai', 'rel', v => T.nf.format(v)]
+  ];
+  const fmtDelta = (v, kind) => v == null ? '—' : kind === 'rel' ? T.signed(v, T.pct) : kind === 'pts' ? T.signed(v * 100, x => x.toLocaleString('fr-FR', { maximumFractionDigits: 1, minimumFractionDigits: 1 })) + ' pt' : T.signed(v, x => T.nf.format(x));
+  function cmpTable(key, metrics, evolId, a, b) {
+    $(`cmp-${key}-ha`).textContent = T.mLong(a); $(`cmp-${key}-hb`).textContent = T.mLong(b);
+    const tb = $(`t-cmp-${key}`).querySelector('tbody'); tb.innerHTML = '';
+    const ev = dash.data(evolId), er = ev.status === 'ok' ? ev.data.find(r => r.a === a && r.b === b) : null;
+    metrics.forEach(([label, src, field, kind, f]) => {
+      const d = dash.data(src); const ra = d.status === 'ok' ? d.data.find(r => r.mois === a) : null, rb = d.status === 'ok' ? d.data.find(r => r.mois === b) : null;
+      const tr = document.createElement('tr');
+      const th = document.createElement('td'); th.textContent = label; tr.appendChild(th);
+      [[ra, a, 'a'], [rb, b, '']].forEach(([r, m, cls]) => {
+        const td = document.createElement('td'); if (cls) td.className = cls;
+        td.setAttribute('data-source', src); td.setAttribute('data-field', field); td.setAttribute('data-where', 'mois=' + m);
+        td.textContent = r && r[field] != null ? f(r[field]) : '—'; tr.appendChild(td);
+      });
+      const td = document.createElement('td'); td.className = 'dl';
+      td.setAttribute('data-source', evolId); td.setAttribute('data-field', field); td.setAttribute('data-where', `a=${a}&b=${b}`);
+      const v = er ? er[field] : null; td.textContent = fmtDelta(v, kind);
+      td.classList.toggle('up', v > 0); td.classList.toggle('down', v < 0);
+      tr.appendChild(td); tb.appendChild(tr);
+    });
+  }
+
+  const NOW_IG = ['total_abonnes', 'net_abonnes', 'impressions', 'portee', 'likes', 'publications', 'taux_engagement'];
+  const NOW_SITE = ['total_vues', 'utilisateurs_actifs', 'nouveaux_utilisateurs', 'pages_par_uti', 'src_search', 'src_social'];
+  function nowTiles(key, metrics, pick_, evolId, a, b) {
+    $(`now-${key}-title`).textContent = 'Mois N : ' + T.mLong(a);
+    $(`now-${key}-sub`).textContent = 'Le mois analysé dans la barre de comparaison, comparé à ' + T.mLong(b);
+    const box = $(`now-${key}`); box.innerHTML = '';
+    const ev = dash.data(evolId), er = ev.status === 'ok' ? ev.data.find(r => r.a === a && r.b === b) : null;
+    pick_.forEach(field => {
+      const m = metrics.find(x => x[2] === field); if (!m) return;
+      const [label, src, , kind, f] = m;
+      const d = dash.data(src), r = d.status === 'ok' ? d.data.find(x => x.mois === a) : null;
+      const t = document.createElement('div'); t.className = 'tc-nt';
+      const l = document.createElement('span'); l.className = 'lab'; l.textContent = label; t.appendChild(l);
+      const v = document.createElement('span'); v.className = 'val';
+      v.setAttribute('data-source', src); v.setAttribute('data-field', field); v.setAttribute('data-where', 'mois=' + a);
+      v.textContent = r && r[field] != null ? f(r[field]) : '—'; t.appendChild(v);
+      const dv = er ? er[field] : null;
+      const pl = document.createElement('span'); pl.className = 'pill' + (dv > 0 ? ' up' : dv < 0 ? ' down' : '');
+      pl.setAttribute('data-source', evolId); pl.setAttribute('data-field', field); pl.setAttribute('data-where', `a=${a}&b=${b}`);
+      pl.textContent = fmtDelta(dv, kind); t.appendChild(pl);
+      const vs = document.createElement('span'); vs.className = 'vs'; vs.textContent = 'vs ' + T.mLong(b); t.appendChild(vs);
+      box.appendChild(t);
+    });
+  }
+
+  const selF = $('sel-focus');
+  selF.addEventListener('change', () => dash.setParams({ mois_focus: selF.value }));
+  const mk = (tag, src, field, where, text) => { const e = document.createElement(tag); e.setAttribute('data-source', src); e.setAttribute('data-field', field); e.setAttribute('data-where', where); e.textContent = text; return e; };
+  function focusTiles(boxId, metrics, fields, evolId, m) {
+    const box = $(boxId); box.innerHTML = '';
+    const ev = dash.data(evolId), ms = months();
+    const cmp = [[prevMonth(m), 'mois précédent'], [n1(m), 'N-1']].filter(([x]) => ms.includes(x));
+    fields.forEach(field => {
+      const mt = metrics.find(x => x[2] === field); if (!mt) return;
+      const [label, src, , kind, f] = mt;
+      const d = dash.data(src), r = d.status === 'ok' ? d.data.find(x => x.mois === m) : null;
+      const t = document.createElement('div'); t.className = 'tc-nt';
+      const l = document.createElement('span'); l.className = 'lab'; l.textContent = label; t.appendChild(l);
+      t.appendChild(Object.assign(mk('span', src, field, 'mois=' + m, r && r[field] != null ? f(r[field]) : '—'), { className: 'val' }));
+      const pills = document.createElement('div'); pills.className = 'pills';
+      cmp.forEach(([b, name]) => {
+        const er = ev.status === 'ok' ? ev.data.find(x => x.a === m && x.b === b) : null, dv = er ? er[field] : null;
+        const pl = mk('span', evolId, field, `a=${m}&b=${b}`, fmtDelta(dv, kind) + ' vs ' + name);
+        pl.className = 'pill' + (dv > 0 ? ' up' : dv < 0 ? ' down' : ''); pills.appendChild(pl);
+      });
+      t.appendChild(pills); box.appendChild(t);
+    });
+  }
+  const ICO = { star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>', trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8"/>', target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>', page: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>', users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-5.5 6.5-5.5s6.5 1.9 6.5 5.5"/><path d="M19 8v6M16 11h6"/>' };
+  function fact(ul, icon, key, parts) {
+    const li = document.createElement('li');
+    li.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICO[icon] + '</svg>');
+    const div = document.createElement('div'); const k = document.createElement('span'); k.className = 'k'; k.textContent = key; div.appendChild(k);
+    parts.forEach(pt => div.appendChild(typeof pt === 'string' ? document.createTextNode(pt) : pt));
+    li.appendChild(div); ul.appendChild(li);
+  }
+  function drawFocus() {
+    const ms = months(); if (!ms.length) return;
+    let m = dash.params().mois_focus; if (!ms.includes(m)) m = ms[ms.length - 1];
+    selF.replaceChildren(...ms.slice().reverse().map(x => new Option(T.mLong(x), x))); selF.value = m;
+    const last = m === ms[ms.length - 1];
+    if (window.TChero) window.TChero(m, last);
+    $('mf-sub').textContent = 'Chaque chiffre est comparé au mois précédent et au même mois de l’année d’avant, quand il existe.';
+    focusTiles('mf-ig', IG_M, ['impressions', 'portee', 'likes', 'publications', 'net_abonnes', 'total_abonnes'], 'ig_evol', m);
+    focusTiles('mf-site', SITE_M, ['total_vues', 'utilisateurs_actifs', 'nouveaux_utilisateurs', 'pages_par_uti', 'src_search', 'src_social'], 'site_evol', m);
+    const rg = dash.data('mois_rangs'), rr = rg.status === 'ok' ? rg.data.find(x => x.mois === m) : null;
+    const ig = dash.data('instagram'), ir = ig.status === 'ok' ? ig.data.find(x => x.mois === m) : null;
+    const st = dash.data('site'), sr = st.status === 'ok' ? st.data.find(x => x.mois === m) : null;
+    const pm = dash.data('ig_month'), pr = pm.status === 'ok' ? pm.data.find(x => x.mois === m) : null;
+    const ufi = $('mf-ig-facts'); ufi.innerHTML = '';
+    if (ir) {
+      const a = document.createElement('a'); a.textContent = 'Voir le post ↗'; if (/^https:\/\/www\.instagram\.com\//.test(ir.best_post_url)) { a.href = ir.best_post_url; a.target = '_blank'; a.rel = 'noopener'; }
+      fact(ufi, 'star', 'Meilleur post du mois', [mk('b', 'instagram', 'best_post_likes', 'mois=' + m, T.nf.format(ir.best_post_likes)), ' likes · ', mk('b', 'instagram', 'best_post_vues', 'mois=' + m, T.nf.format(ir.best_post_vues)), ' vues · ', a]);
+    }
+    if (rr) fact(ufi, 'trophy', 'Classement', [mk('b', 'mois_rangs', 'ig_vues_rang', 'mois=' + m, rr.ig_vues_rang + (rr.ig_vues_rang === 1 ? 'er' : 'e')), ' meilleur mois sur ', mk('b', 'mois_rangs', 'n', 'mois=' + m, String(rr.n)), ' pour les vues Instagram']);
+    if (pr && rr) fact(ufi, 'target', 'Portée par post', [mk('b', 'ig_month', 'portee_post', 'mois=' + m, T.nf.format(pr.portee_post)), ' comptes touchés par post, soit ', mk('b', 'mois_rangs', 'ig_pp_ratio', 'mois=' + m, '× ' + rr.ig_pp_ratio.toLocaleString('fr-FR', { maximumFractionDigits: 1 })), ' la moyenne']);
+    const ufs = $('mf-site-facts'); ufs.innerHTML = '';
+    if (!sr) { $('mf-site').innerHTML = ''; return; }
+    if (sr) {
+      const nm = document.createElement('td'); T.pageCell(nm, sr.p2_nom); const span = document.createElement('b'); span.setAttribute('data-source', 'site'); span.setAttribute('data-field', 'p2_nom'); span.setAttribute('data-where', 'mois=' + m); [...nm.childNodes].forEach(n => span.appendChild(n));
+      fact(ufs, 'page', 'Page phare (hors accueil)', [span, ' · ', mk('b', 'site', 'p2_vues', 'mois=' + m, T.nf.format(sr.p2_vues)), ' vues']);
+    }
+    if (rr) fact(ufs, 'trophy', 'Classement', [mk('b', 'mois_rangs', 'site_vues_rang', 'mois=' + m, rr.site_vues_rang + (rr.site_vues_rang === 1 ? 'er' : 'e')), ' meilleur mois sur ', mk('b', 'mois_rangs', 'n', 'mois=' + m, String(rr.n)), ' pour les pages vues']);
+    if (rr) fact(ufs, 'users', 'Nouveaux visiteurs', [mk('b', 'mois_rangs', 'part_nouveaux', 'mois=' + m, T.pct(rr.part_nouveaux)), ' des visiteurs actifs du mois venaient pour la première fois']);
+  }
+
+  function draw() {
+    drawFocus();
+    // Month comparison
+    const ms = months();
+    if (ms.length) {
+      const [a, b] = pick();
+      window.TC_HL = [a, b];
+      const opts = ms.slice().reverse().map(m => new Option(T.mLong(m), m));
+      selA.replaceChildren(...opts); selB.replaceChildren(...opts.map(o => new Option(o.text, o.value)));
+      selA.value = a; selB.value = b;
+      [...selB.options].forEach(o => { o.disabled = o.value === a; });
+      $('btn-prev').disabled = !ms.includes(prevMonth(a)); $('btn-n1').disabled = !ms.includes(n1(a));
+      cmpTable('ig', IG_M, 'ig_evol', a, b);
+      cmpTable('site', SITE_M, 'site_evol', a, b);
+    }
+    // KPIs
+    const igRow = fillMarks('ig_kpi', {
+      abonnes_debut: v => T.nf.format(v), abonnes_fin: v => T.nf.format(v),
+      gain_abonnes: v => T.signed(v, x => T.nf.format(x)), gain_pct: v => T.signed(v, T.pct),
+      engagement_moyen: T.pct, pubs_saison: v => T.nf.format(v)
+    });
+    if (igRow) tone($('ig-gain'), igRow.gain_abonnes);
+    const siteRow = fillMarks('site_kpi', {
+      uti_moyen: v => T.nf.format(v), part_search: T.pct, evol_sept: v => T.signed(v, T.pct), vues_sept26: v => T.nf.format(v)
+    });
+    if (siteRow) tone($('site-evol'), siteRow.evol_sept);
+
+    // Instagram charts + table
+    const ig = dash.data('instagram');
+    const igCharts = ['ch-abonnes', 'ch-follows', 'ch-impr', 'ch-eng', 'ch-pubs'];
+    if (ig.status === 'ok') {
+      const rows = ig.data.map(r => ({ ...r }));
+      igCharts.forEach(i => sk($(i), false));
+      if (!$('instagram').hidden) {
+        const c = C();
+        T.chart($('ch-abonnes'), rows, { fromMin: true, series: [{ key: 'total_abonnes', name: 'Abonnés', type: 'line', color: c[0] }], fmt: v => T.nf.format(v), axisFmt: v => T.nf.format(v) });
+        const fs = [{ key: 'follows', name: 'Abonnements', type: 'bar', color: c[0] }, { key: 'unfollows', name: 'Désabonnements', type: 'bar', color: c[1] }];
+        T.legend($('lg-follows'), fs); T.chart($('ch-follows'), rows, { series: fs });
+        const is = [{ key: 'impressions', name: 'Impressions', type: 'bar', color: c[0] }, { key: 'portee', name: 'Portée', type: 'bar', color: c[1] }];
+        T.legend($('lg-impr'), is); T.chart($('ch-impr'), rows, { series: is, fmt: v => T.nf.format(v) });
+        T.chart($('ch-eng'), rows, { series: [{ key: 'taux_engagement', name: 'Engagement', type: 'line', color: c[2] }], fmt: T.pct, axisFmt: v => Math.round(v * 100) + ' %' });
+        T.chart($('ch-pubs'), rows, { series: [{ key: 'publications', name: 'Publications', type: 'bar', color: c[0] }] });
+      }
+      const gp = $('g-posts'); gp.innerHTML = ''; sk(gp, false);
+      const topV = d3.max(rows, r => r.best_post_vues);
+      rows.slice().reverse().forEach(r => {
+        const card = document.createElement('div'); card.className = 'tc-post' + ((window.TC_HL || []).includes(r.mois) ? ' sel' : '');
+        const m = document.createElement('span'); m.className = 'm'; m.textContent = T.mLong(r.mois) + (r.best_post_vues === topV ? ' · record' : ''); card.appendChild(m);
+        const v = document.createElement('span'); v.className = 'v'; v.textContent = T.nf.format(r.best_post_vues) + ' vues'; card.appendChild(v);
+        const l = document.createElement('span'); l.className = 's'; l.textContent = T.nf.format(r.best_post_likes) + ' likes · ' + T.pct(r.best_post_likes / r.best_post_vues) + ' de likes par vue'; card.appendChild(l);
+        if (/^https:\/\/www\.instagram\.com\//.test(r.best_post_url)) { const a = document.createElement('a'); a.href = r.best_post_url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Ouvrir sur Instagram ↗'; card.appendChild(a); }
+        gp.appendChild(card);
+      });
+      const tb = $('t-ig').querySelector('tbody'); tb.innerHTML = '';
+      rows.forEach(r => {
+        const tr = document.createElement('tr'); tr.dataset.key = r.mois;
+        const cells = [T.mLong(r.mois), T.nf.format(r.publications), T.nf.format(r.total_abonnes), T.signed(r.net_abonnes, x => T.nf.format(x)), T.nf.format(r.impressions), T.nf.format(r.portee), r.visites_profil == null ? '—' : T.nf.format(r.visites_profil), T.nf.format(r.likes), T.pct(r.taux_engagement), T.nf.format(r.best_post_vues)];
+        cells.forEach(t => { const td = document.createElement('td'); td.textContent = t; tr.appendChild(td); });
+        const td = document.createElement('td'); td.className = 'txt';
+        if (/^https:\/\/www\.instagram\.com\//.test(r.best_post_url)) { const a = document.createElement('a'); a.href = r.best_post_url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Voir le post'; td.appendChild(a); }
+        tr.appendChild(td); tb.appendChild(tr);
+      });
+    } else {
+      igCharts.forEach(i => { sk($(i), ig.status === 'loading'); if (ig.status === 'error') T.fail($(i)); else $(i).innerHTML = ''; });
+      $('t-ig').querySelector('tbody').innerHTML = '';
+      const gp = $('g-posts'); gp.innerHTML = ''; sk(gp, ig.status === 'loading'); if (ig.status === 'error') T.fail(gp);
+    }
+
+    // Site charts + tables
+    const st = dash.data('site');
+    const stCharts = ['ch-vues', 'ch-users', 'ch-src'];
+    if (st.status === 'ok') {
+      const rows = st.data.map(r => ({ ...r }));
+      stCharts.forEach(i => sk($(i), false));
+      if (!$('site').hidden) {
+        const c = C();
+        T.chart($('ch-vues'), rows, { series: [{ key: 'total_vues', name: 'Pages vues', type: 'bar', color: c[0] }], fmt: v => T.nf.format(v) });
+        const ss = [{ key: 'src_search', name: 'Recherche', type: 'bar', color: c[0] }, { key: 'src_direct', name: 'Direct', type: 'bar', color: c[1] }, { key: 'src_referral', name: 'Référents', type: 'bar', color: c[2] }, { key: 'src_social', name: 'Réseaux sociaux', type: 'bar', color: 'var(--tc-accent-4)' }, { key: 'src_ai', name: 'Assistants IA', type: 'bar', color: 'var(--tc-accent-5)' }];
+        T.legend($('lg-src'), ss); T.chart($('ch-src'), rows, { series: ss, stacked: true, fmt: v => T.nf.format(v) });
+      }
+      const tb = $('t-site').querySelector('tbody'); tb.innerHTML = '';
+      rows.forEach(r => {
+        const tr = document.createElement('tr'); tr.dataset.key = r.mois;
+        [T.mLong(r.mois), T.nf.format(r.total_vues), T.nf.format(r.utilisateurs_actifs), T.nf.format(r.nouveaux_utilisateurs), T.nf.format(r.src_search), T.nf.format(r.src_direct), T.nf.format(r.src_referral), T.nf.format(r.src_social), T.nf.format(r.src_ai), r.p2_nom, T.nf.format(r.p2_vues)]
+          .forEach((t, i) => { const td = document.createElement('td'); if (i === 9) { td.className = 'txt'; T.pageCell(td, t); } else td.textContent = t; tr.appendChild(td); });
+        tb.appendChild(tr);
+      });
+    } else {
+      stCharts.forEach(i => { sk($(i), st.status === 'loading'); if (st.status === 'error') T.fail($(i)); else $(i).innerHTML = ''; });
+      $('t-site').querySelector('tbody').innerHTML = '';
+    }
+
+    // Derived monthly charts
+    const c = C();
+    const derived = [
+      ['ig_month', 'instagram', [
+        ['ch-ppost', rows => T.chart($('ch-ppost'), rows, { series: [{ key: 'portee_post', name: 'Portée par post', type: 'bar', color: c[0] }], fmt: v => T.nf.format(v) })],
+        ['ch-conv', rows => T.chart($('ch-conv'), rows, { series: [{ key: 'conversion', name: 'Visite → abonnement', type: 'line', color: c[0] }], fmt: T.pct, axisFmt: v => (v * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' %' })]
+      ]],
+      ['site_month', 'site', [
+        ['ch-users', rows => { const us = [{ key: 'nouveaux', name: 'Nouveaux', type: 'bar', color: c[0] }, { key: 'fideles', name: 'Fidèles', type: 'bar', color: c[1] }]; T.legend($('lg-users'), us); T.chart($('ch-users'), rows, { series: us, stacked: true, fmt: v => T.nf.format(v) }); }],
+        ['ch-ppu', rows => T.chart($('ch-ppu'), rows, { series: [{ key: 'pages_par_uti', name: 'Pages par visiteur', type: 'line', color: c[0] }], fmt: v => v.toLocaleString('fr-FR', { maximumFractionDigits: 1 }), axisFmt: v => v.toLocaleString('fr-FR', { maximumFractionDigits: 1 }), fromMin: true })]
+      ]],
+      ['cross', 'site', [
+        ['ch-cross', rows => { const cs = [{ key: 'ig_idx', name: 'Portée Instagram', type: 'line', color: c[0] }, { key: 'site_idx', name: 'Utilisateurs du site', type: 'line', color: c[2] }]; T.legend($('lg-cross'), cs); T.chart($('ch-cross'), rows, { series: cs, fmt: v => T.nf.format(v), axisFmt: v => T.nf.format(v) }); }]
+      ]]
+    ];
+    derived.forEach(([id, panel, charts]) => {
+      const d = dash.data(id);
+      charts.forEach(([cid, fn]) => {
+        const el = $(cid);
+        if (d.status === 'ok') { sk(el, false); if (!$(panel).hidden) fn(d.data.map(r => ({ ...r }))); }
+        else { sk(el, d.status === 'loading'); if (d.status === 'error') T.fail(el); else el.innerHTML = ''; }
+      });
+    });
+    fillMarks('ig_eff', { conversion: T.pct, churn: T.pct, abonnes_par_post: v => v.toLocaleString('fr-FR', { maximumFractionDigits: 1 }), likes_par_post: v => T.nf.format(v), portee_par_post: v => T.nf.format(v) });
+    fillMarks('site_eff', { pages_par_uti: v => v.toLocaleString('fr-FR', { maximumFractionDigits: 1 }), part_fideles: T.pct, part_accueil: T.pct, part_referral: T.pct, part_social: T.pct });
+
+    const tp = dash.data('top_pages'); const tb = $('t-pages').querySelector('tbody'); tb.innerHTML = '';
+    if (tp.status === 'ok') {
+      const mx = d3.max(tp.data, r => r.vues);
+      tp.data.forEach(r => {
+        const tr = document.createElement('tr');
+        const a = document.createElement('td'); T.pageCell(a, r.page); tr.appendChild(a);
+        const b = document.createElement('td'); b.textContent = T.nf.format(r.mois); tr.appendChild(b);
+        const c = document.createElement('td'); const w = document.createElement('div'); w.className = 'tc-bar';
+        const bar = document.createElement('span'); bar.className = 'b'; bar.style.width = Math.max(2, 80 * r.vues / mx) + 'px';
+        const t = document.createElement('span'); t.textContent = T.nf.format(r.vues);
+        w.appendChild(bar); w.appendChild(t); c.appendChild(w); tr.appendChild(c); tb.appendChild(tr);
+      });
+    }
+  }
+  window.TCdraw = draw;
+  dash.onData(draw);
+
+  // Canal (Instagram / Site) and view (Performances / Bilan)
+  const tabs = [...document.querySelectorAll('.tc-tab')], subs = [...document.querySelectorAll('.tc-sub-btn')];
+  const st = { canal: 'instagram', vue: 'perf' };
+  function show(canal, vue) {
+    st.canal = canal || st.canal; st.vue = vue || st.vue;
+    tabs.forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === st.canal)));
+    subs.forEach(t => t.setAttribute('aria-selected', String(t.dataset.view === st.vue)));
+    $('instagram').hidden = st.canal !== 'instagram'; $('site').hidden = st.canal !== 'site';
+    document.querySelectorAll('.tc-view').forEach(v => { v.hidden = v.dataset.view !== st.vue; });
+    $('comparateur').hidden = st.vue === 'bilan';
+    document.querySelectorAll('[data-for]').forEach(el => { el.hidden = !el.dataset.for.split(' ').includes(st.canal); });
+    draw(); if (window.TCbilan) window.TCbilan(); if (window.TCtf) window.TCtf();
+  }
+  const link = () => dash.setLink(st.vue === 'bilan' ? st.canal + '-bilan' : st.canal);
+  tabs.forEach(t => t.addEventListener('click', () => { show(t.dataset.tab); link(); }));
+  subs.forEach(t => t.addEventListener('click', () => { show(null, t.dataset.view); link(); }));
+  const h = location.hash.slice(1), m = /^(instagram|site)(-bilan)?$/.exec(h);
+  if (m) show(m[1], m[2] ? 'bilan' : 'perf');
+})();
+</script>
+
+<script>
+dash.calc('temps_forts', {
+  title: 'Temps forts de la saison',
+  description: 'Le mois record de chaque indicateur clé (vues, portée, abonnés, meilleur post, pages vues, visiteurs, nouveaux visiteurs, page hors accueil), de sept. 2025 à sept. 2026.',
+  inputs: ['instagram', 'site'],
+  fn: (instagram, site) => {
+    const M = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+    const lab = m => M[Number(m.slice(5, 7)) - 1] + ' ' + m.slice(0, 4);
+    const top = (rows, k) => rows.reduce((a, r) => (r[k] > a[k] ? r : a));
+    const avg = (rows, k) => rows.reduce((a, r) => a + r[k], 0) / rows.length;
+    const out = [];
+    let r = top(instagram, 'impressions');
+    out.push({ id: 'ig_vues', canal: 'instagram', champ: 'impressions', mois: r.mois, mois_label: lab(r.mois), valeur: r.impressions, unite: 'vues', ratio: r.impressions / avg(instagram, 'impressions'), detail: '' });
+    r = top(instagram, 'portee');
+    out.push({ id: 'ig_portee', canal: 'instagram', champ: 'portee', mois: r.mois, mois_label: lab(r.mois), valeur: r.portee, unite: 'comptes touchés', ratio: r.portee / avg(instagram, 'portee'), detail: '' });
+    r = top(instagram, 'net_abonnes');
+    out.push({ id: 'ig_abonnes', canal: 'instagram', champ: 'net_abonnes', mois: r.mois, mois_label: lab(r.mois), valeur: r.net_abonnes, unite: 'abonnés nets', ratio: r.net_abonnes / avg(instagram, 'net_abonnes'), detail: '' });
+    r = top(instagram, 'best_post_vues');
+    out.push({ id: 'ig_post', canal: 'instagram', champ: 'best_post_vues', mois: r.mois, mois_label: lab(r.mois), valeur: r.best_post_vues, unite: 'vues', ratio: r.best_post_vues / avg(instagram, 'best_post_vues'), detail: '', likes: r.best_post_likes, url: r.best_post_url });
+    r = top(site, 'total_vues');
+    out.push({ id: 'site_vues', canal: 'site', champ: 'total_vues', mois: r.mois, mois_label: lab(r.mois), valeur: r.total_vues, unite: 'pages vues', ratio: r.total_vues / avg(site, 'total_vues'), detail: String(r.p2_nom).trim() });
+    r = top(site, 'utilisateurs_actifs');
+    out.push({ id: 'site_uti', canal: 'site', champ: 'utilisateurs_actifs', mois: r.mois, mois_label: lab(r.mois), valeur: r.utilisateurs_actifs, unite: 'visiteurs actifs', ratio: r.utilisateurs_actifs / avg(site, 'utilisateurs_actifs'), detail: String(r.p2_nom).trim() });
+    r = top(site, 'nouveaux_utilisateurs');
+    out.push({ id: 'site_nouveaux', canal: 'site', champ: 'nouveaux_utilisateurs', mois: r.mois, mois_label: lab(r.mois), valeur: r.nouveaux_utilisateurs, unite: 'nouveaux visiteurs', ratio: r.nouveaux_utilisateurs / avg(site, 'nouveaux_utilisateurs'), detail: String(r.p2_nom).trim() });
+    let best = null;
+    site.forEach(x => [2, 3, 4, 5].forEach(i => { const v = Number(x['p' + i + '_vues']); if (!best || v > best.v) best = { v, mois: x.mois, nom: String(x['p' + i + '_nom']).trim() }; }));
+    out.push({ id: 'site_page', canal: 'site', champ: 'page', mois: best.mois, mois_label: lab(best.mois), valeur: best.v, unite: 'vues', ratio: null, detail: best.nom });
+    return out;
+  }
+});
+
+(() => {
+  const T = window.TC;
+  const fmtVal = r => (r.id === 'ig_abonnes' ? '+' : '') + T.nf.format(r.valeur) + ' ' + r.unite;
+  const mk = (field, id, text) => { const sp = document.createElement('span'); sp.setAttribute('data-source', 'temps_forts'); sp.setAttribute('data-field', field); sp.setAttribute('data-where', 'id=' + id); sp.textContent = text; return sp; };
+  function fillDet(el, r) {
+    el.innerHTML = '';
+    const parts = [];
+    if (r.id === 'ig_post') parts.push([mk('likes', r.id, T.nf.format(r.likes)), ' likes']);
+    if (r.ratio) parts.push(['×\u00a0', mk('ratio', r.id, r.ratio.toLocaleString('fr-FR', { maximumFractionDigits: 1 })), ' la moyenne mensuelle']);
+    if (r.detail) parts.push([r.canal === 'site' && r.id !== 'site_page' ? 'page phare : ' : '', mk('detail', r.id, r.detail)]);
+    if (r.id === 'site_page') parts.push(['page hors accueil']);
+    parts.forEach((pt, i) => { if (i) el.appendChild(document.createTextNode(' · ')); pt.forEach(n => el.appendChild(typeof n === 'string' ? document.createTextNode(n) : n)); });
+    if (r.id === 'ig_post' && /^https:\/\/www\.instagram\.com\//.test(r.url)) { const a = document.createElement('a'); a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = ' · Voir le post ↗'; el.appendChild(a); }
+  }
+  function spark(el, rows, field, mois) {
+    el.innerHTML = '';
+    const W = el.clientWidth; if (!W || !rows.length) return;
+    const H = 44, pad = 6;
+    const x = d3.scalePoint(rows.map(r => r.mois), [pad, W - pad]);
+    const y = d3.scaleLinear([0, d3.max(rows, r => r[field])], [H - 4, 6]);
+    const svg = d3.select(el).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H);
+    svg.append('path').datum(rows).attr('fill', 'none').style('stroke', 'var(--cds-chart-muted)').attr('stroke-width', 2).attr('stroke-linecap', 'round').attr('stroke-linejoin', 'round')
+      .attr('d', d3.line().x(r => x(r.mois)).y(r => y(r[field])));
+    const r = rows.find(d => d.mois === mois); if (!r) return;
+    svg.append('circle').attr('cx', x(r.mois)).attr('cy', y(r[field])).attr('r', 8).style('fill', 'var(--tc-accent)').attr('opacity', .18);
+    svg.append('circle').attr('cx', x(r.mois)).attr('cy', y(r[field])).attr('r', 4.5).style('fill', 'var(--tc-accent)');
+  }
+  function pageRows(site, nom) {
+    return site.map(s => { let v = 0; [2, 3, 4, 5].forEach(i => { if (String(s['p' + i + '_nom']).trim().toLowerCase() === nom.toLowerCase()) v = Number(s['p' + i + '_vues']); }); return { mois: s.mois, v }; });
+  }
+  const tfDraw = () => {
+    const d = dash.data('temps_forts');
+    document.querySelectorAll('#takeaway-site .tk-tf, #takeaway .tk-tf').forEach(el => {
+      const id = new URLSearchParams(el.dataset.where).get('id');
+      const r = d.status === 'ok' ? d.data.find(x => x.id === id) : null;
+      el.classList.toggle('dash-skeleton', !r && d.status === 'loading');
+      if (!r) { el.textContent = '—'; return; }
+      const f = el.dataset.field;
+      el.textContent = f === 'valeur' ? fmtVal(r) : f === 'detail' ? r.detail : r[f];
+    });
+    document.querySelectorAll('#temps-forts .tf-date, #temps-forts .tf-val').forEach(el => {
+      const id = new URLSearchParams(el.dataset.where).get('id');
+      const r = d.status === 'ok' ? d.data.find(x => x.id === id) : null;
+      el.classList.toggle('dash-skeleton', !r && d.status === 'loading');
+      if (!r) { el.textContent = '—'; return; }
+      const f = el.dataset.field;
+      if (f === 'valeur') el.textContent = fmtVal(r);
+      else if (f === 'mois_label') el.textContent = r.mois_label;
+    });
+    document.querySelectorAll('#temps-forts [data-tfdet]').forEach(el => {
+      const r = d.status === 'ok' ? d.data.find(x => x.id === el.dataset.tfdet) : null;
+      if (r) fillDet(el, r); else el.innerHTML = '';
+    });
+    const ig = dash.data('instagram'), st = dash.data('site');
+    document.querySelectorAll('#temps-forts [data-tf]').forEach(el => {
+      const r = d.status === 'ok' ? d.data.find(x => x.id === el.dataset.tf) : null;
+      const src = r && r.canal === 'instagram' ? ig : st;
+      if (!r || src.status !== 'ok') { el.innerHTML = ''; return; }
+      if (r.id === 'site_page') spark(el, pageRows(src.data, r.detail), 'v', r.mois);
+      else spark(el, src.data, r.champ, r.mois);
+    });
+  };
+  window.TCtf = tfDraw;
+  dash.onData(tfDraw);
+})();
+</script>
+<script>
+dash.calc('bilan_kpi', {
+  title: 'Chiffres clés du site, saison 2025-2026',
+  description: 'Visiteurs uniques, visites, part de visites engagées, durée moyenne et part des visiteurs sur mobile, de sept. 2025 à août 2026.',
+  inputs: ['ga_bilan'],
+  fn: (ga_bilan) => {
+    const t = k => ga_bilan.find(r => r.bloc === 'total' && r.label === k).valeur;
+    const dev = ga_bilan.filter(r => r.bloc === 'appareil');
+    const all = dev.reduce((a, r) => a + r.valeur, 0);
+    return [{ visiteurs: t('visiteurs_uniques'), visites: t('visites'), part_engagees: t('visites_engagees') / t('visites'),
+      duree: t('duree_moyenne_s'), part_mobile: dev.find(r => r.label === 'mobile').valeur / all }];
+  }
+});
+dash.calc('social_grp', {
+  title: 'Visites venues des réseaux sociaux',
+  description: 'Visites issues des réseaux sociaux regroupées par réseau (ig et instagram.com donnent Instagram ; m., l., lm. facebook.com donnent Facebook).',
+  inputs: ['ga_bilan'],
+  fn: (ga_bilan) => {
+    const g = s => /instagram|^ig$/.test(s) ? 'Instagram' : /facebook/.test(s) ? 'Facebook' : /linkedin/.test(s) ? 'LinkedIn' : 'Autres';
+    const m = new Map();
+    ga_bilan.filter(r => r.bloc === 'social').forEach(r => m.set(g(r.label), (m.get(g(r.label)) || 0) + r.valeur));
+    return [...m].map(([reseau, visites]) => ({ reseau, visites })).sort((a, b) => b.visites - a.visites);
+  }
+});
+dash.calc('ig_age', {
+  title: 'Âge des abonnés Instagram',
+  description: 'Abonnés par tranche d’âge, séparés en hommes, femmes et genre non indiqué.',
+  inputs: ['ig_audience'],
+  fn: (ig_audience) => {
+    const ages = ['13-17', '18-24', '25-34', '35-44', '45-54', '55-64', '65+'];
+    const rows = ig_audience.filter(r => r.bloc === 'age');
+    return ages.map(a => {
+      const x = rows.filter(r => r.label === a);
+      const v = g => (x.find(r => r.genre === g) || { valeur: 0 }).valeur;
+      return { age: a, hommes: v('male'), femmes: v('female'), non_indique: v('undefined'), total: v('male') + v('female') + v('undefined') };
+    });
+  }
+});
+dash.calc('ig_aud_kpi', {
+  title: 'Profil des abonnés Instagram',
+  description: 'Part d’abonnés à Boulogne parmi le top 10 des villes, tranche d’âge la plus représentée, part des 35-54 ans, répartition hommes / femmes parmi les genres connus.',
+  inputs: ['ig_audience', 'ig_age'],
+  fn: (ig_audience, ig_age) => {
+    const v = ig_audience.filter(r => r.bloc === 'ville'), tv = v.reduce((a, r) => a + r.valeur, 0);
+    const tot = ig_age.reduce((a, r) => a + r.total, 0), top = ig_age.reduce((a, r) => r.total > a.total ? r : a);
+    const h = ig_age.reduce((a, r) => a + r.hommes, 0), f = ig_age.reduce((a, r) => a + r.femmes, 0);
+    const mid = ig_age.filter(r => r.age === '35-44' || r.age === '45-54').reduce((a, r) => a + r.total, 0);
+    return [{ part_boulogne: v.find(r => r.label === 'Boulogne-Billancourt').valeur / tv, age_top: top.age, part_35_54: mid / tot,
+      genre: Math.round(h / (h + f) * 100) + ' / ' + Math.round(f / (h + f) * 100) }];
+  }
+});
+
+(() => {
+  const T = window.TC, $ = id => document.getElementById(id);
+  const dur = s => { const m = Math.floor(s / 60), r = Math.round(s % 60); return m + ' min ' + String(r).padStart(2, '0') + ' s'; };
+  const sk = (el, on) => el && el.classList.toggle('dash-skeleton', on);
+  const DEV = { mobile: 'Mobile', desktop: 'Ordinateur', tablet: 'Tablette', 'smart tv': 'TV' };
+  function hbars(el, rows, opt = {}) {
+    el.innerHTML = '';
+    const max = d3.max(rows, r => r.total ?? r.value) || 1;
+    rows.forEach((r, i) => {
+      const hi = opt.top !== false && i === 0;
+      const row = document.createElement('div'); row.className = 'tb-row' + (hi ? ' top' : '');
+      const n = document.createElement('span'); n.className = 'n'; n.textContent = r.name; n.title = r.name; row.appendChild(n);
+      const t = document.createElement('div'); t.className = 't';
+      const wrap = document.createElement('div'); wrap.style.cssText = 'display:flex;height:100%;width:' + (100 * (r.total ?? r.value) / max) + '%';
+      (r.parts || [{ v: r.value, color: hi ? 'var(--tc-accent)' : 'var(--tc-accent-2)' }]).forEach(p => {
+        const b = document.createElement('span'); b.style.background = p.color; b.style.flex = String(p.v); wrap.appendChild(b);
+      });
+      t.appendChild(wrap); row.appendChild(t);
+      const v = document.createElement('span'); v.className = 'v';
+      if (r.mark) { v.setAttribute('data-source', r.mark.source); v.setAttribute('data-field', r.mark.field); v.setAttribute('data-where', r.mark.where); }
+      v.textContent = r.text ?? T.nf.format(r.value); row.appendChild(v);
+      el.appendChild(row);
+    });
+  }
+  function fill(id, fmts) {
+    const d = dash.data(id), r = d.status === 'ok' ? d.data[0] : null;
+    document.querySelectorAll(`[data-source="${id}"][data-field][data-row]`).forEach(el => {
+      if (r) { el.textContent = (fmts[el.dataset.field] || (x => T.nf.format(x)))(r[el.dataset.field]); sk(el, false); }
+      else { el.textContent = '—'; sk(el, d.status === 'loading'); }
+    });
+  }
+  const notOk = (el, st) => { el.innerHTML = ''; sk(el, st === 'loading'); if (st === 'error') T.fail(el); };
+  function draw() {
+    fill('bilan_kpi', { part_engagees: T.pct, part_mobile: T.pct, duree: dur });
+    fill('ig_aud_kpi', { part_boulogne: T.pct, part_35_54: T.pct, age_top: x => x + ' ans', genre: x => x + ' %' });
+    const ga = dash.data('ga_bilan');
+    const ids = ['hb-liens', 'hb-villes', 'sp-appareils', 'hb-jours', 'hb-appareils'];
+    if (ga.status !== 'ok') ids.forEach(i => notOk($(i), ga.status));
+    else {
+      ids.forEach(i => sk($(i), false));
+      const b = k => ga.data.filter(r => r.bloc === k);
+      const w = (k, l) => 'bloc=' + k + '&label=' + encodeURIComponent(l);
+      hbars($('hb-liens'), b('lien').slice(0, 8).map(r => ({ name: r.label, value: r.valeur, mark: { source: 'ga_bilan', field: 'valeur', where: w('lien', r.label) }, text: T.nf.format(r.valeur) + ' clics' })));
+      const villes = b('ville'), ns = villes.find(r => r.label === '(not set)'), nsEl = $('villes-ns');
+      if (ns) { nsEl.setAttribute('data-source', 'ga_bilan'); nsEl.setAttribute('data-field', 'valeur'); nsEl.setAttribute('data-where', w('ville', '(not set)')); nsEl.textContent = T.nf.format(ns.valeur); }
+      hbars($('hb-villes'), villes.filter(r => r.label !== '(not set)').slice(0, 8).map(r => ({ name: r.label, value: r.valeur, mark: { source: 'ga_bilan', field: 'valeur', where: w('ville', r.label) } })));
+      const dev = b('appareil').filter(r => r.valeur > 100), all = d3.sum(dev, r => r.valeur);
+      const cols = ['var(--tc-accent)', 'var(--tc-accent-3)', 'var(--tc-accent-2)'];
+      const sp = $('sp-appareils'); sp.innerHTML = '';
+      dev.forEach((r, i) => {
+        const d = document.createElement('div'); d.style.flex = String(r.valeur); d.style.background = cols[i];
+        d.textContent = r.valeur / all > 0.08 ? DEV[r.label] + ' ' + T.pct(r.valeur / all) : ''; sp.appendChild(d);
+      });
+      hbars($('hb-appareils'), dev.map(r => ({ name: (DEV[r.label] || r.label) + ', visites engagées', value: r.taux_engagement, mark: { source: 'ga_bilan', field: 'taux_engagement', where: w('appareil', r.label) }, text: T.pct(r.taux_engagement) })), { top: false });
+      const jours = b('jour').slice().sort((a, c) => a.ordre - c.ordre), jm = d3.max(jours, r => r.valeur);
+      hbars($('hb-jours'), jours.map(r => ({ name: r.label, value: r.valeur, mark: { source: 'ga_bilan', field: 'valeur', where: w('jour', r.label) } })), { top: false });
+      [...$('hb-jours').children].forEach((row, i) => { if (jours[i].valeur === jm) { row.classList.add('top'); const sp2 = row.querySelector('.t span'); if (sp2) sp2.style.background = 'var(--tc-accent)'; } });
+    }
+    const sg = dash.data('social_grp'), hr = $('hb-reseaux');
+    if (sg.status === 'ok') { sk(hr, false); hbars(hr, sg.data.map(r => ({ name: r.reseau, value: r.visites, mark: { source: 'social_grp', field: 'visites', where: 'reseau=' + encodeURIComponent(r.reseau) }, text: T.nf.format(r.visites) + ' visites' }))); }
+    else notOk(hr, sg.status);
+    const en = dash.data('ga_engagement'), ce = $('ch-engmois');
+    if (en.status === 'ok') { sk(ce, false); if (ce.clientWidth) T.chart(ce, en.data.map(r => ({ ...r })), { series: [{ key: 'taux_engagement', name: 'Visites engagées', type: 'line', color: 'var(--tc-accent)' }], fmt: T.pct, axisFmt: v => Math.round(v * 100) + ' %', fromMin: true }); }
+    else notOk(ce, en.status);
+    const au = dash.data('ig_audience'), hv = $('hb-igvilles');
+    if (au.status === 'ok') { sk(hv, false); hbars(hv, au.data.filter(r => r.bloc === 'ville').map(r => ({ name: r.label, value: r.valeur, mark: { source: 'ig_audience', field: 'valeur', where: 'bloc=ville&label=' + encodeURIComponent(r.label) }, text: T.nf.format(r.valeur) + ' abonnés' }))); }
+    else notOk(hv, au.status);
+    const ag = dash.data('ig_age'), ha = $('hb-igage');
+    const gs = [{ k: 'hommes', name: 'Hommes', color: 'var(--tc-accent)' }, { k: 'femmes', name: 'Femmes', color: 'var(--tc-accent-3)' }, { k: 'non_indique', name: 'Non indiqué', color: 'var(--tc-accent-2)' }];
+    T.legend($('lg-igage'), gs);
+    if (ag.status === 'ok') { sk(ha, false); hbars(ha, ag.data.map(r => ({ name: r.age + ' ans', total: r.total, value: r.total, parts: gs.map(g => ({ v: r[g.k], color: g.color })), mark: { source: 'ig_age', field: 'total', where: 'age=' + encodeURIComponent(r.age) }, text: T.nf.format(r.total) })), { top: false }); }
+    else notOk(ha, ag.status);
+  }
+  window.TCbilan = draw;
+  dash.onData(draw);
+})();
+
+</script>
+<script>
+dash.calc('evt_kpi', {
+  title: 'Chiffres clés des événements',
+  description: 'Par événement : vues cumulées sur la période, moyenne par jour, rapport à un jour normal (moyenne de sept.-oct. 2026), contenus liés, likes, abonnements et désabonnements, jour le plus vu.',
+  inputs: ['evenements', 'instagram'],
+  fn: (evenements, instagram) => {
+    const base = ['2026-09', '2026-10'].map(m => instagram.find(r => r.mois === m)).filter(Boolean);
+    const baseJour = base.reduce((a, r) => a + r.impressions, 0) / 61;
+    return ['pro_a', 'open_2025'].map(evt => {
+      const j = evenements.filter(r => r.evt === evt && r.bloc === 'jour');
+      const p = evenements.filter(r => r.evt === evt && r.bloc === 'post' && r.lie);
+      const per = evenements.find(r => r.evt === evt && r.bloc === 'periode');
+      const vues = j.reduce((a, r) => a + r.vues, 0);
+      const pic = j.reduce((a, r) => (r.vues > a.vues ? r : a), j[0]);
+      return { evt, vues, jours: j.length, vues_jour: Math.round(vues / j.length),
+        ratio: evt === 'pro_a' ? Math.round(vues / j.length / baseJour * 10) / 10 : null,
+        contenus: p.length, reels: p.filter(r => r.format === 'Reel').length,
+        likes: p.reduce((a, r) => a + r.likes, 0), follows: per.follows, unfollows: per.unfollows,
+        net: per.follows - per.unfollows, pic_date: pic.date, pic_vues: pic.vues };
+    });
+  }
+});
+dash.calc('evt_formats', {
+  title: 'PRO A : vidéos ou photos',
+  description: 'Contenus liés à la PRO A, regroupés par format : nombre, vues moyennes et likes moyens.',
+  inputs: ['evenements'],
+  fn: (evenements) => {
+    const p = evenements.filter(r => r.evt === 'pro_a' && r.bloc === 'post' && r.lie);
+    return ['Reel', 'Photo', 'Carrousel'].map(format => {
+      const x = p.filter(r => r.format === format);
+      return { format, n: x.length, vues_moy: x.length ? Math.round(x.reduce((a, r) => a + r.vues, 0) / x.length) : 0,
+        likes_moy: x.length ? Math.round(x.reduce((a, r) => a + r.likes, 0) / x.length) : 0 };
+    }).filter(r => r.n > 0).sort((a, b) => b.vues_moy - a.vues_moy);
+  }
+});
+dash.calc('evt_matches', {
+  title: 'PRO A : rencontre par rencontre',
+  description: 'Pour chaque rencontre : vues du compte ce jour-là, abonnés gagnés ce jour-là et contenu le plus vu publié le même jour.',
+  inputs: ['evenements'],
+  fn: (evenements) => {
+    const j = evenements.filter(r => r.evt === 'pro_a' && r.bloc === 'jour');
+    const p = evenements.filter(r => r.evt === 'pro_a' && r.bloc === 'post');
+    return evenements.filter(r => r.evt === 'pro_a' && r.bloc === 'rencontre').map(m => {
+      const d = j.find(r => r.date === m.date) || {};
+      const top = p.filter(r => r.date === m.date).sort((a, b) => b.vues - a.vues)[0];
+      return { cle: m.date + ' ' + m.label, date: m.date, label: m.label, lieu: m.lieu,
+        vues_jour: d.vues ?? null, abonnes_jour: d.abonnes ?? null,
+        top_titre: top ? top.titre : null, top_url: top ? top.url : null, top_vues: top ? top.vues : null };
+    });
+  }
+});
+
+(() => {
+  const T = window.TC, $ = id => document.getElementById(id);
+  const sk = (el, on) => el && el.classList.toggle('dash-skeleton', on);
+  const J = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'], MS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const dLong = s => { const d = new Date(s + 'T12:00:00Z'); return J[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MS[d.getUTCMonth()]; };
+  const dShort = s => { const d = new Date(s + 'T12:00:00Z'); return d.getUTCDate() + '/' + (d.getUTCMonth() + 1); };
+  const mk = (tag, src, field, where, text) => { const e = document.createElement(tag); e.setAttribute('data-source', src); e.setAttribute('data-field', field); if (where) e.setAttribute('data-where', where); e.textContent = text; return e; };
+  let cur = 'pro_a';
+  const tabs = [...document.querySelectorAll('.fx-tab')];
+  tabs.forEach(t => t.addEventListener('click', () => { cur = t.dataset.evt; draw(); dash.setLink('focus-evenements'); }));
+
+  function kpi(box, label, valueEl, sub) {
+    const t = document.createElement('div'); t.className = 'tc-nt';
+    const l = document.createElement('span'); l.className = 'lab'; l.textContent = label; t.appendChild(l);
+    valueEl.classList.add('val'); t.appendChild(valueEl);
+    if (sub) { const s = document.createElement('span'); s.className = 'vs'; (Array.isArray(sub) ? sub : [sub]).forEach(x => s.appendChild(typeof x === 'string' ? document.createTextNode(x) : x)); t.appendChild(s); }
+    box.appendChild(t);
+  }
+
+  function dayChart(el, days, opt) {
+    el.innerHTML = '';
+    const W = el.clientWidth; if (!W || !days.length) return;
+    const H = 260, mb = opt.matches ? 46 : 26;
+    const max = d3.max(days, r => r[opt.key]) || 1;
+    const y = d3.scaleLinear([0, max], [H - mb, 10]).nice(4);
+    const ticks = y.ticks(4);
+    const svg = d3.select(el).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H);
+    const meas = svg.append('g').attr('font-size', 'var(--cds-font-size-caption)'); let lw = 0;
+    ticks.forEach(t => { const tx = meas.append('text').text(T.big(t)); lw = Math.max(lw, tx.node().getComputedTextLength()); }); meas.remove();
+    const ml = Math.ceil(lw) + 10, mr = 12;
+    const x = d3.scaleBand(days.map(r => r.date), [ml, W - mr]).paddingInner(0.18);
+    const g = svg.append('g');
+    if (opt.band) {
+      const a = days.findIndex(r => r.date >= opt.band[0]), b = days.map(r => r.date <= opt.band[1]).lastIndexOf(true);
+      if (a >= 0 && b >= a) g.append('rect').attr('x', x(days[a].date) - 2).attr('width', x(days[b].date) + x.bandwidth() - x(days[a].date) + 4).attr('y', 6).attr('height', H - mb - 6).attr('rx', 6).style('fill', 'var(--tc-tbl-zebra)');
+    }
+    g.selectAll(null).data(ticks).join('line').attr('x1', ml).attr('x2', W - mr).attr('y1', d => y(d)).attr('y2', d => y(d)).style('stroke', 'var(--cds-chart-grid)');
+    g.selectAll(null).data(ticks).join('text').attr('x', ml - 8).attr('y', d => y(d)).attr('dy', '0.32em').attr('text-anchor', 'end').style('fill', 'var(--color-fg-muted)').attr('font-size', 'var(--cds-font-size-caption)').text(d => T.big(d));
+    const md = new Set((opt.matches || []).map(m => m.date));
+    const hi = r => md.has(r.date) || (opt.band && r.date >= opt.band[0] && r.date <= opt.band[1]);
+    g.selectAll(null).data(days.filter(r => r[opt.key] != null)).join('rect').attr('x', r => x(r.date)).attr('width', x.bandwidth())
+      .attr('y', r => y(r[opt.key])).attr('height', r => Math.max(0, y(0) - y(r[opt.key]))).attr('rx', Math.min(3, x.bandwidth() / 2))
+      .style('fill', r => hi(r) ? 'var(--tc-accent)' : 'var(--tc-accent-2)');
+    const step = Math.max(1, Math.ceil(days.length * 34 / (W - ml - mr)));
+    g.selectAll(null).data(days.filter((r, i) => i % step === 0)).join('text').attr('x', r => x(r.date) + x.bandwidth() / 2).attr('y', H - 6).attr('text-anchor', 'middle').style('fill', 'var(--color-fg-muted)').attr('font-size', 'var(--cds-font-size-caption)').text(r => dShort(r.date));
+    if (opt.matches) {
+      const by = d3.group(opt.matches, m => m.date);
+      [...by].forEach(([d, ms]) => {
+        if (x(d) == null) return;
+        const cx = x(d) + x.bandwidth() / 2, cy = H - mb + 14;
+        const fin = ms.some(m => m.lieu === 'Finale'), dom = ms.some(m => m.lieu === 'Domicile');
+        if (fin) g.append('path').attr('d', `M${cx - 6},${cy - 5}h12v4a6,6 0 0 1-12,0z M${cx - 1.5},${cy + 5}h3v3h-3z`).style('fill', 'var(--tc-accent)');
+        else g.append('circle').attr('cx', cx).attr('cy', cy).attr('r', 5).attr('stroke-width', 2).style('stroke', 'var(--tc-accent)').style('fill', dom ? 'var(--tc-accent)' : 'var(--color-panel)');
+      });
+    }
+    const tip = document.createElement('div'); tip.className = 'tc-tip'; tip.hidden = true; el.appendChild(tip);
+    g.selectAll(null).data(days).join('rect').attr('x', r => x(r.date) - x.step() * x.paddingInner() / 2).attr('width', x.step()).attr('y', 0).attr('height', H).style('fill', 'transparent')
+      .on('mousemove', (ev, r) => {
+        tip.innerHTML = ''; tip.hidden = false;
+        const add = (t, cls) => { const d = document.createElement('div'); if (cls) d.className = cls; d.textContent = t; tip.appendChild(d); };
+        add(dLong(r.date), 'd');
+        if (r.vues != null) add(T.nf.format(r.vues) + ' vues');
+        if (opt.key === 'abonnes' || r.abonnes != null) add(r.abonnes == null ? 'Abonnés gagnés : —' : '+' + T.nf.format(r.abonnes) + ' abonnés');
+        (opt.matches || []).filter(m => m.date === r.date).forEach(m => add(m.label + ' (' + m.lieu.toLowerCase() + ')'));
+        const [px, py] = d3.pointer(ev, el); const tw = tip.offsetWidth;
+        tip.style.left = Math.max(0, Math.min(W - tw, px + 12 + tw > W ? px - tw - 12 : px + 12)) + 'px'; tip.style.top = Math.max(0, py - 50) + 'px';
+      })
+      .on('mouseleave', () => { tip.hidden = true; });
+  }
+
+  function topList(ol, posts) {
+    ol.innerHTML = '';
+    posts.forEach((p, i) => {
+      const li = document.createElement('li');
+      const rk = document.createElement('span'); rk.className = 'rk'; rk.textContent = String(i + 1); li.appendChild(rk);
+      const body = document.createElement('div'); body.className = 'bd';
+      const a = document.createElement('a'); a.textContent = p.titre || ('Post du ' + dLong(p.date)); if (/^https:\/\/www\.instagram\.com\//.test(p.url)) { a.href = p.url; a.target = '_blank'; a.rel = 'noopener'; }
+      body.appendChild(a);
+      const m = document.createElement('span'); m.className = 'mt';
+      m.appendChild(document.createTextNode(dLong(p.date) + ' · ' + p.format + ' · '));
+      m.appendChild(mk('b', 'evenements', 'likes', 'url=' + encodeURIComponent(p.url), T.nf.format(p.likes)));
+      m.appendChild(document.createTextNode(' likes'));
+      body.appendChild(m); li.appendChild(body);
+      li.appendChild(mk('span', 'evenements', 'vues', 'url=' + encodeURIComponent(p.url), T.nf.format(p.vues))).className = 'vw';
+      ol.appendChild(li);
+    });
+  }
+
+  function draw() {
+    tabs.forEach(t => t.setAttribute('aria-selected', String(t.dataset.evt === cur)));
+    $('fx-pro_a').hidden = cur !== 'pro_a'; $('fx-open').hidden = cur !== 'open';
+    const ev = dash.data('evenements'), kp = dash.data('evt_kpi');
+    const boxes = ['ch-fx-pa', 'ch-fx-abo', 'ch-fx-op', 'fx-top-reels', 'fx-top-posts', 'fx-top-open'];
+    if (ev.status !== 'ok') { boxes.forEach(i => { $(i).innerHTML = ''; sk($(i), ev.status === 'loading'); if (ev.status === 'error') T.fail($(i)); }); return; }
+    boxes.forEach(i => sk($(i), false));
+    const rows = ev.data, of = (evt, bloc) => rows.filter(r => r.evt === evt && r.bloc === bloc);
+    const per = of('pro_a', 'periode')[0];
+    $('fx-pa-period').textContent = 'Période suivie : du ' + dLong(per.debut) + ' au ' + dLong(per.fin) + ' (deux semaines avant la première rencontre, deux après la finale). Données jusqu’au ' + dLong(per.fin_donnees) + '.';
+    // KPIs
+    const kr = e => kp.status === 'ok' ? kp.data.find(r => r.evt === e) : null;
+    const pa = kr('pro_a'), op = kr('open_2025');
+    const W = (e, f) => 'evt=' + e;
+    const bx = $('fx-pa-kpis'); bx.innerHTML = '';
+    if (pa) {
+      kpi(bx, 'Vues sur la période', mk('span', 'evt_kpi', 'vues', W('pro_a'), T.nf.format(pa.vues)), ['soit ', mk('b', 'evt_kpi', 'ratio', W('pro_a'), '× ' + pa.ratio.toLocaleString('fr-FR', { maximumFractionDigits: 1 })), ' les vues d’un jour normal']);
+      kpi(bx, 'Abonnés gagnés', mk('span', 'evt_kpi', 'net', W('pro_a'), T.signed(pa.net, v => T.nf.format(v))), [mk('b', 'evt_kpi', 'follows', W('pro_a'), T.nf.format(pa.follows)), ' abonnements, ', mk('b', 'evt_kpi', 'unfollows', W('pro_a'), T.nf.format(pa.unfollows)), ' désabonnements']);
+      kpi(bx, 'Contenus PRO A publiés', mk('span', 'evt_kpi', 'contenus', W('pro_a'), T.nf.format(pa.contenus)), ['dont ', mk('b', 'evt_kpi', 'reels', W('pro_a'), T.nf.format(pa.reels)), ' vidéos (reels)']);
+      kpi(bx, 'Likes sur ces contenus', mk('span', 'evt_kpi', 'likes', W('pro_a'), T.nf.format(pa.likes)));
+      kpi(bx, 'Jour le plus vu', mk('span', 'evt_kpi', 'pic_vues', W('pro_a'), T.nf.format(pa.pic_vues) + ' vues'), mk('b', 'evt_kpi', 'pic_date', W('pro_a'), dLong(pa.pic_date) + (pa.pic_date === '2026-12-05' ? ' (finale à Grenoble)' : '')));
+    }
+    const ob = $('fx-op-kpis'); ob.innerHTML = '';
+    if (op) {
+      kpi(ob, 'Vues (édition 2025)', mk('span', 'evt_kpi', 'vues', W('open_2025'), T.nf.format(op.vues)), '2026 : à venir');
+      kpi(ob, 'Abonnés gagnés (2025)', mk('span', 'evt_kpi', 'net', W('open_2025'), T.signed(op.net, v => T.nf.format(v))), '2026 : à venir');
+      kpi(ob, 'Contenus publiés (2025)', mk('span', 'evt_kpi', 'contenus', W('open_2025'), T.nf.format(op.contenus)), ['dont ', mk('b', 'evt_kpi', 'reels', W('open_2025'), T.nf.format(op.reels)), ' reels · 2026 : à venir']);
+      kpi(ob, 'Jour le plus vu (2025)', mk('span', 'evt_kpi', 'pic_vues', W('open_2025'), T.nf.format(op.pic_vues) + ' vues'), mk('b', 'evt_kpi', 'pic_date', W('open_2025'), dLong(op.pic_date)));
+    }
+    // charts
+    const matches = of('pro_a', 'rencontre');
+    if (cur === 'pro_a') {
+      dayChart($('ch-fx-pa'), of('pro_a', 'jour'), { key: 'vues', matches });
+      dayChart($('ch-fx-abo'), of('pro_a', 'jour').filter(r => r.abonnes != null), { key: 'abonnes', matches });
+      const lie = of('pro_a', 'post').filter(p => p.lie).sort((a, b) => b.vues - a.vues);
+      topList($('fx-top-reels'), lie.filter(p => p.format === 'Reel').slice(0, 5));
+      topList($('fx-top-posts'), lie.filter(p => p.format !== 'Reel').slice(0, 5));
+    } else {
+      const p25 = of('open_2025', 'periode')[0];
+      dayChart($('ch-fx-op'), of('open_2025', 'jour'), { key: 'vues', band: [p25.evt_debut, p25.evt_fin] });
+      topList($('fx-top-open'), of('open_2025', 'post').sort((a, b) => b.vues - a.vues).slice(0, 5));
+    }
+    // formats
+    const fm = dash.data('evt_formats'), hf = $('hb-fx-formats');
+    if (fm.status === 'ok') {
+      sk(hf, false); hf.innerHTML = '';
+      const mx = d3.max(fm.data, r => r.vues_moy) || 1;
+      fm.data.forEach((r, i) => {
+        const row = document.createElement('div'); row.className = 'tb-row' + (i === 0 ? ' top' : '');
+        const n = document.createElement('span'); n.className = 'n'; n.textContent = r.format + 's (' + r.n + ')'; row.appendChild(n);
+        const t = document.createElement('div'); t.className = 't'; const b = document.createElement('span'); b.style.width = (100 * r.vues_moy / mx) + '%'; b.style.background = i === 0 ? 'var(--tc-accent)' : 'var(--tc-accent-2)'; t.appendChild(b); row.appendChild(t);
+        const v = mk('span', 'evt_formats', 'vues_moy', 'format=' + r.format, T.nf.format(r.vues_moy) + ' vues'); v.className = 'v'; row.appendChild(v);
+        hf.appendChild(row);
+      });
+    } else { hf.innerHTML = ''; sk(hf, fm.status === 'loading'); }
+    // matches table
+    const mt = dash.data('evt_matches'), tb = $('t-fx-matches').querySelector('tbody'); tb.innerHTML = '';
+    if (mt.status === 'ok') mt.data.forEach(r => {
+      const tr = document.createElement('tr'); tr.dataset.key = r.cle;
+      const c = (txt, cls) => { const td = document.createElement('td'); if (cls) td.className = cls; td.textContent = txt; tr.appendChild(td); return td; };
+      c(dLong(r.date)); c(r.label, 'txt'); c(r.lieu, 'txt');
+      c(r.vues_jour == null ? '—' : T.nf.format(r.vues_jour)); c(r.abonnes_jour == null ? '—' : '+' + T.nf.format(r.abonnes_jour));
+      const td = c('', 'txt');
+      if (r.top_titre) { const a = document.createElement('a'); a.className = 'tc-plink'; a.textContent = r.top_titre; if (/^https:\/\/www\.instagram\.com\//.test(r.top_url)) { a.href = r.top_url; a.target = '_blank'; a.rel = 'noopener'; } td.appendChild(a); } else td.textContent = '—';
+      c(r.top_vues == null ? '—' : T.nf.format(r.top_vues));
+      tb.appendChild(tr);
+    });
+  }
+  window.TCfx = draw;
+  dash.onData(draw);
+})();
+
+</script>
+<script>
+dash.calc('evt_semaines', {
+  title: 'PRO A : la campagne semaine après semaine',
+  description: 'Vues Instagram, part des vues de la période, abonnés gagnés (connus depuis le 15 novembre), rencontres, contenus PRO A publiés et contenu le plus vu, pour chaque étape de la campagne.',
+  inputs: ['evenements'],
+  fn: (evenements) => {
+    const P = [
+      ['avant', 'Avant les matchs', 'On présente les équipes', '2026-10-31', '2026-11-13'],
+      ['s1', 'Semaine 1', 'Le coup d’envoi', '2026-11-14', '2026-11-20'],
+      ['s2', 'Semaine 2', 'Le rythme s’installe', '2026-11-21', '2026-11-27'],
+      ['s3', 'Semaine 3', 'Dernière ligne droite', '2026-11-28', '2026-12-04'],
+      ['finale', 'La finale', 'Les Dames championnes de France', '2026-12-05', '2026-12-20']
+    ];
+    const of = b => evenements.filter(r => r.evt === 'pro_a' && r.bloc === b);
+    const j = of('jour'), posts = of('post').filter(r => r.lie), m = of('rencontre');
+    const total = j.reduce((a, r) => a + r.vues, 0), lastDay = j.reduce((a, r) => (r.date > a ? r.date : a), '');
+    return P.map(([id, etape, titre, d, f]) => {
+      const x = j.filter(r => r.date >= d && r.date <= f), ab = x.filter(r => r.abonnes != null);
+      const vues = x.reduce((a, r) => a + r.vues, 0);
+      const px = posts.filter(r => r.date >= d && r.date <= f).sort((a, b) => b.vues - a.vues);
+      return { id, etape, titre, debut: d, fin: f < lastDay ? f : lastDay, vues, part: total ? vues / total : 0,
+        abonnes: ab.length ? ab.reduce((a, r) => a + r.abonnes, 0) : null, abonnes_partiel: ab.length > 0 && ab.length < x.length,
+        matchs: m.filter(r => r.date >= d && r.date <= f).length, contenus: px.length,
+        top_titre: px[0] ? px[0].titre : null, top_url: px[0] ? px[0].url : null, top_vues: px[0] ? px[0].vues : null };
+    });
+  }
+});
+dash.calc('evt_lecons', {
+  title: 'PRO A : ce qu’on retient',
+  description: 'Trois constats tirés des chiffres : likes moyens des reels et des photos, vues moyennes des jours de match à domicile comparées à un jour normal (sept.-oct. 2026), jour le plus vu comparé au mois d’octobre 2026.',
+  inputs: ['evenements', 'instagram'],
+  fn: (evenements, instagram) => {
+    const of = b => evenements.filter(r => r.evt === 'pro_a' && r.bloc === b);
+    const j = of('jour'), p = of('post').filter(r => r.lie), dom = of('rencontre').filter(r => r.lieu === 'Domicile');
+    const avg = (xs, k) => xs.length ? xs.reduce((a, r) => a + r[k], 0) / xs.length : null;
+    const base = ['2026-09', '2026-10'].map(mm => instagram.find(r => r.mois === mm)).filter(Boolean);
+    const domDays = dom.map(r => j.find(x => x.date === r.date)).filter(Boolean);
+    const pic = j.reduce((a, r) => (r.vues > a.vues ? r : a), j[0]);
+    const oct = instagram.find(r => r.mois === '2026-10');
+    return [{ id: 'pro_a',
+      likes_reel: Math.round(avg(p.filter(r => r.format === 'Reel'), 'likes')),
+      likes_photo: Math.round(avg(p.filter(r => r.format === 'Photo'), 'likes')),
+      vues_dom: Math.round(avg(domDays, 'vues')), n_dom: domDays.length,
+      vues_normal: base.length === 2 ? Math.round(base.reduce((a, r) => a + r.impressions, 0) / 61) : null,
+      pic_date: pic.date, pic_vues: pic.vues, vues_oct: oct ? oct.impressions : null }];
+  }
+});
+
+(() => {
+  const T = window.TC, $ = id => document.getElementById(id);
+  const MS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const dS = s => { const d = new Date(s + 'T12:00:00Z'); return d.getUTCDate() + (d.getUTCDate() === 1 ? 'er' : '') + ' ' + MS[d.getUTCMonth()]; };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const mk = (tag, src, field, where, text) => { const e = el(tag, null, text); e.setAttribute('data-source', src); e.setAttribute('data-field', field); if (where) e.setAttribute('data-where', where); return e; };
+  const put = (box, parts) => parts.forEach(x => box.appendChild(typeof x === 'string' ? document.createTextNode(x) : x));
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const ord = n => n === 1 ? '1er' : n + 'e';
+
+  // Navigation du bandeau
+  document.querySelectorAll('.rp-nav [data-go]').forEach(b => b.addEventListener('click', () => {
+    const t = $(b.dataset.go); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
+
+  const navs = [...document.querySelectorAll('.rp-nav [data-go]')];
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) navs.forEach(b => b.classList.toggle('on', b.dataset.go === e.target.id)); }), { rootMargin: '-30% 0px -60% 0px' });
+    navs.forEach(b => { const t = $(b.dataset.go); if (t) io.observe(t); });
+  }
+
+  // Le mois : titre, chapeau et pastilles de mois
+  function months() { const d = dash.data('instagram'); return d.status === 'ok' ? d.data.map(r => r.mois).sort() : []; }
+  function pills(m) {
+    const box = $('rp-months'), ms = months(); if (!box || !ms.length) return;
+    box.replaceChildren(...ms.map(x => {
+      const b = el('button'); b.type = 'button'; b.setAttribute('aria-pressed', String(x === m));
+      b.appendChild(document.createTextNode(cap(MS[+x.slice(5) - 1])));
+      b.appendChild(el('span', 'y', x.slice(2, 4)));
+      b.setAttribute('aria-label', T.mLong(x));
+      b.addEventListener('click', () => { $('sel-focus').value = x; dash.setParams({ mois_focus: x }); });
+      return b;
+    }));
+    const on = box.querySelector('[aria-pressed="true"]'); if (on) box.scrollLeft = on.offsetLeft - box.clientWidth / 2;
+  }
+  window.TChero = (m, last) => {
+    pills(m);
+    const site = $('tab-site') && $('tab-site').getAttribute('aria-selected') === 'true';
+    const now = new Date(), cur = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+    const partial = m === cur;
+    $('mf-kick').textContent = cap(T.mLong(m)) + (partial ? ' · mois en cours' : last ? ' · dernier mois relevé' : '') + (site ? ' · site internet' : ' · Instagram & Facebook');
+    const ig = dash.data('instagram'), st = dash.data('site'), rg = dash.data('mois_rangs');
+    const find = (d, mm) => d.status === 'ok' ? d.data.find(r => r.mois === mm) : null;
+    const rr = find(rg, m), h = $('mf-title'), lede = $('mf-lede');
+    h.replaceChildren(); lede.replaceChildren();
+    const n1 = (+m.slice(0, 4) - 1) + m.slice(4);
+    if (!site) {
+      const r = find(ig, m); if (!r) { h.textContent = '—'; return; }
+      h.appendChild(mk('span', 'instagram', 'impressions', 'mois=' + m, T.nf.format(r.impressions)));
+      let tail = ' vues.';
+      if (partial) tail += ' Et le mois n’est pas fini.';
+      else if (rr && rr.ig_vues_rang === 1) tail += ' Le mois le plus regardé depuis le début du suivi.';
+      else if (rr && rr.ig_vues_rang <= 3) tail += ' Le ' + ord(rr.ig_vues_rang) + ' meilleur mois sur ' + rr.n + '.';
+      else if (rr) tail += ' ' + cap(ord(rr.ig_vues_rang)) + ' mois sur ' + rr.n + ' pour les vues.';
+      h.appendChild(document.createTextNode(tail));
+      const r1 = find(ig, n1);
+      put(lede, ['Le compte ' + (r.net_abonnes >= 0 ? 'gagne ' : 'perd '), mk('b', 'instagram', 'net_abonnes', 'mois=' + m, (r.net_abonnes >= 0 ? T.signed(r.net_abonnes, v => T.nf.format(v)) : T.nf.format(-r.net_abonnes)) + ' abonnés'),
+        ', publie ', mk('b', 'instagram', 'publications', 'mois=' + m, T.nf.format(r.publications) + ' contenus'),
+        ' et récolte ', mk('b', 'instagram', 'likes', 'mois=' + m, T.nf.format(r.likes) + ' likes')]);
+      if (r1 && r1.likes) put(lede, [', contre ', mk('b', 'instagram', 'likes', 'mois=' + n1, T.nf.format(r1.likes)), ' en ' + T.mLong(n1)]);
+      put(lede, ['.' + (partial ? ' Chiffres arrêtés au dernier relevé, à compléter en fin de mois.' : '')]);
+    } else {
+      const r = find(st, m);
+      if (!r) {
+        h.textContent = 'Le site attend ses chiffres.';
+        lede.textContent = 'Les chiffres de ' + T.mLong(m) + ' s’afficheront dès que Google Analytics sera relié au tableau de bord.';
+        return;
+      }
+      const n = st.data.length, rank = st.data.filter(x => x.total_vues > r.total_vues).length + 1;
+      h.appendChild(mk('span', 'site', 'total_vues', 'mois=' + m, T.nf.format(r.total_vues)));
+      h.appendChild(document.createTextNode(' pages vues. ' + (rank === 1 ? 'Le record de fréquentation du site.' : rank <= 3 ? 'Le ' + ord(rank) + ' meilleur mois sur ' + n + '.' : cap(ord(rank)) + ' mois sur ' + n + '.')));
+      put(lede, [mk('b', 'site', 'utilisateurs_actifs', 'mois=' + m, T.nf.format(r.utilisateurs_actifs) + ' visiteurs actifs'), ', dont ',
+        mk('b', 'site', 'nouveaux_utilisateurs', 'mois=' + m, T.nf.format(r.nouveaux_utilisateurs) + ' nouveaux'),
+        '. Page la plus vue après l’accueil : ', mk('b', 'site', 'p2_nom', 'mois=' + m, r.p2_nom), '.']);
+    }
+  };
+  dash.onData(() => {
+    const ms = months(); if (!ms.length) return;
+    let m = dash.params().mois_focus; if (!ms.includes(m)) m = ms[ms.length - 1];
+    window.TChero(m, m === ms[ms.length - 1]);
+  });
+
+  // PRO A : semaines et leçons
+  function drawStory() {
+    const box = $('fx-weeks'), sd = dash.data('evt_semaines');
+    box.classList.toggle('dash-skeleton', sd.status === 'loading');
+    if (sd.status !== 'ok') { box.replaceChildren(); if (sd.status === 'error') T.fail(box); return; }
+    box.replaceChildren(...sd.data.map(w => {
+      const W = 'id=' + w.id, row = el('article', 'rp-wk');
+      const a = el('div'); a.appendChild(el('span', 'tg', w.etape)); a.appendChild(el('h4', null, w.titre));
+      a.appendChild(el('span', 'dt', 'Du ' + dS(w.debut) + ' au ' + dS(w.fin))); row.appendChild(a);
+      const b = el('div'); b.appendChild(mk('span', 'evt_semaines', 'vues', W, T.nf.format(w.vues))).className = 'nb';
+      const bar = el('div', 'bar'); const fill = el('span'); fill.style.width = Math.round(w.part * 100) + '%'; bar.appendChild(fill); b.appendChild(bar);
+      const sm = el('span', 'sm'); put(sm, ['vues · ', mk('b', 'evt_semaines', 'part', W, T.pct(w.part)), ' de la période']); b.appendChild(sm); row.appendChild(b);
+      const c = el('div'), p = el('p');
+      const bits = [];
+      if (w.matchs) bits.push(w.matchs + (w.matchs > 1 ? ' rencontres' : ' rencontre'));
+      bits.push(w.contenus + ' contenus PRO A publiés');
+      put(p, [bits.join(', ')]);
+      if (w.abonnes != null) put(p, [', ', mk('b', 'evt_semaines', 'abonnes', W, T.signed(w.abonnes, v => T.nf.format(v)) + ' abonnés'), w.abonnes_partiel ? ' (depuis le 15 nov.)' : '']);
+      else put(p, [' (abonnés par jour non disponibles avant le 15 nov.)']);
+      put(p, ['.']); c.appendChild(p);
+      if (w.top_titre) {
+        const t = el('p', 'sm'); t.appendChild(document.createTextNode('Contenu phare : '));
+        const ln = el('a', null, w.top_titre); if (/^https:\/\/www\.instagram\.com\//.test(w.top_url || '')) { ln.href = w.top_url; ln.target = '_blank'; ln.rel = 'noopener'; }
+        t.appendChild(ln); put(t, [' · ', mk('span', 'evt_semaines', 'top_vues', W, T.nf.format(w.top_vues)), ' vues']); c.appendChild(t);
+      }
+      row.appendChild(c); return row;
+    }));
+    const lb = $('fx-lessons'), ld = dash.data('evt_lecons'); lb.replaceChildren();
+    if (ld.status !== 'ok' || !ld.data[0]) return;
+    const L = ld.data[0], W = 'id=pro_a';
+    lb.appendChild(el('h3', null, 'Ce qu’on retient'));
+    const ul = el('ul');
+    const li = (title, parts) => { const x = el('li'); x.appendChild(el('b', null, title)); put(x, parts); ul.appendChild(x); };
+    if (L.likes_reel && L.likes_photo) li(L.likes_reel > L.likes_photo ? 'Les vidéos font réagir.' : 'Les photos font réagir.',
+      ['Un reel PRO A récolte en moyenne ', mk('span', 'evt_lecons', 'likes_reel', W, T.nf.format(L.likes_reel)), ' likes, contre ', mk('span', 'evt_lecons', 'likes_photo', W, T.nf.format(L.likes_photo)), ' pour une photo de résultat.']);
+    if (L.vues_dom && L.vues_normal) li('Les matchs à domicile font le plein.',
+      ['Un jour de match à domicile, le compte fait en moyenne ', mk('span', 'evt_lecons', 'vues_dom', W, T.nf.format(L.vues_dom)), ' vues, contre ', mk('span', 'evt_lecons', 'vues_normal', W, T.nf.format(L.vues_normal)), ' un jour normal de septembre-octobre.']);
+    if (L.pic_vues && L.vues_oct) li(L.pic_vues > L.vues_oct ? 'Une finale vaut plus qu’un mois.' : 'Un jour de finale pèse lourd.',
+      ['Le ' + dS(L.pic_date) + ' seul, avec ', mk('span', 'evt_lecons', 'pic_vues', W, T.nf.format(L.pic_vues)), ' vues, ' + (L.pic_vues > L.vues_oct ? 'dépasse' : 'représente une grande part de') + ' tout le mois d’octobre 2026 (', mk('span', 'evt_lecons', 'vues_oct', W, T.nf.format(L.vues_oct)), ' vues).']);
+    lb.appendChild(ul);
+  }
+  dash.onData(drawStory);
+})();
+</script>
+
+
+<p class="tc-foot">Tennis Club de Boulogne-Billancourt · Communication · données Instagram, Facebook et Google Analytics</p>
+</body>
+</html>
