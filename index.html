@@ -579,15 +579,27 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
 /* Ouverture : photo du club en fond de page sur « Le mois » (maquette J2) */
 .tc { position: relative; --club: url('img/club-terre.jpg'); --club-pos: 50% 78%; }
 .tc[data-canal="site"] { --club: url('img/club-indoor.jpg'); --club-pos: 50% 42%; }
-.tc:has(.rp-main[data-page="mois"])::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 640px; z-index: 0; pointer-events: none;
+.tc:not(:has(.rp-main[data-page="evt"]))::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 640px; z-index: 0; pointer-events: none;
   background: linear-gradient(180deg, rgba(17,17,16,.32) 0%, rgba(17,17,16,.06) 45%, var(--color-bg, #F6F6F4) 97%), var(--club) var(--club-pos) / cover no-repeat; border-radius: 0; }
 .tc > * { position: relative; z-index: 1; }
 .tc > .rp-mast { position: sticky; }
-.tc:has(.rp-main[data-page="mois"]) > .rp-mast { background: color-mix(in srgb, var(--color-panel) 80%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.tc:not(:has(.rp-main[data-page="evt"])) > .rp-mast { background: color-mix(in srgb, var(--color-panel) 80%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 .tc .h1-hello { display: none; }
 .tc:has(.rp-main[data-page="mois"]) .h1-hello { display: block; margin: 150px 0 14px 4px; color: #fff; font-size: 34px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; text-shadow: 0 2px 14px rgba(0,0,0,.4); }
 .tc:has(.rp-main[data-page="mois"]) .h1-card { box-shadow: 0 20px 50px rgba(17, 17, 16, .16); }
-@media (max-width: 999px) { .tc:has(.rp-main[data-page="mois"]) .h1-hello { margin-top: 110px; font-size: 26px; } .tc:has(.rp-main[data-page="mois"])::before { height: 560px; } }
+@media (max-width: 999px) { .tc:has(.rp-main[data-page="mois"]) .h1-hello { margin-top: 110px; font-size: 26px; } .tc:not(:has(.rp-main[data-page="evt"]))::before { height: 560px; } }
+
+/* Titre blanc sur la photo pour les autres rubriques */
+.tc .rp-main::before { display: block; margin: 150px 0 14px 4px; color: #fff; font-size: 34px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; text-shadow: 0 2px 14px rgba(0,0,0,.4); }
+.tc .rp-main[data-page="posts"]::before { content: 'Portée des posts'; }
+.tc .rp-main[data-page="saison"]::before { content: 'La saison'; }
+.tc .rp-main[data-page="comparer"]::before { content: 'Comparer deux mois'; }
+.tc .rp-main[data-page="eff"]::before { content: 'Efficacité'; }
+.tc .rp-main[data-page="publics"]::before { content: 'Les publics'; }
+@media (max-width: 999px) { .tc .rp-main::before { margin-top: 110px; font-size: 26px; } }
+.tc #posts-portee > .rp-hero-head, .tc #temps-forts > div:first-child { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 20px; padding: 20px 24px; box-shadow: 0 20px 50px rgba(17, 17, 16, .14); }
+.tc #efficacite-ig, .tc #bilan-insta, .tc #efficacite-site, .tc #bilan-site,
+.tc #efficacite-ig + .tc-sub, .tc #bilan-insta + .tc-sub, .tc #efficacite-site + .tc-sub, .tc #bilan-site + .tc-sub { color: #fff; text-shadow: 0 1px 10px rgba(0,0,0,.55); }
 .tc .rp-mast { border-width: 0 0 1px; border-radius: 0; padding: 12px 32px 0; }
 .rp-main { padding: 24px 32px 0; }
 .tc { gap: 0; }
