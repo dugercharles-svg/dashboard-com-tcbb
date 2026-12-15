@@ -13,7 +13,7 @@
 :root {
   --font-anthropic-sans: "Inter Tight", Geist, Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-anthropic-serif: Geist, Inter, system-ui, sans-serif;
-  --color-bg: #FFFFFF; --color-panel: #FFFFFF; --color-fg: #0F0F0E; --color-fg-muted: #6F6B66;
+  --color-bg: #FAFAF9; --color-panel: #FFFFFF; --color-fg: #0F0F0E; --color-fg-muted: #6F6B66;
   --color-border-line: #E9E7E3; --color-ok: #1E7F4F; --color-bad: #C0362C;
   --cds-font-size-caption: 13px; --cds-font-size-body: 15px; --cds-font-size-heading: 18px; --cds-font-size-title: 30px;
   --cds-font-weight-medium: 600;
@@ -576,6 +576,18 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
 .tc #fx-pro_a:not([data-sub="synth"]) .fx-hero { padding-bottom: 30px; min-height: 300px; }
 .tc .fx-hero + .fx-kpis:empty { display: none; }
 @media (max-width: 900px) { .tc .fx-hero + .fx-kpis, .tc .fx-hero + .fxs-k { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: -1px !important; border-radius: 0 0 22px 22px; background: var(--ev, #1E3A5F); } .tc .fx-hero { padding-bottom: 28px; border-radius: 22px 22px 0 0; min-height: 320px; } }
+/* Ouverture : photo du club en fond de page sur « Le mois » (maquette J2) */
+.tc { position: relative; --club: url('img/club-terre.jpg'); --club-pos: 50% 78%; }
+.tc[data-canal="site"] { --club: url('img/club-indoor.jpg'); --club-pos: 50% 42%; }
+.tc:has(.rp-main[data-page="mois"])::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 640px; z-index: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(17,17,16,.32) 0%, rgba(17,17,16,.06) 45%, var(--color-bg, #F6F6F4) 97%), var(--club) var(--club-pos) / cover no-repeat; border-radius: 0; }
+.tc > * { position: relative; z-index: 1; }
+.tc > .rp-mast { position: sticky; }
+.tc:has(.rp-main[data-page="mois"]) > .rp-mast { background: color-mix(in srgb, var(--color-panel) 80%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.tc .h1-hello { display: none; }
+.tc:has(.rp-main[data-page="mois"]) .h1-hello { display: block; margin: 150px 0 14px 4px; color: #fff; font-size: 34px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; text-shadow: 0 2px 14px rgba(0,0,0,.4); }
+.tc:has(.rp-main[data-page="mois"]) .h1-card { box-shadow: 0 20px 50px rgba(17, 17, 16, .16); }
+@media (max-width: 999px) { .tc:has(.rp-main[data-page="mois"]) .h1-hello { margin-top: 110px; font-size: 26px; } .tc:has(.rp-main[data-page="mois"])::before { height: 560px; } }
 .tc .rp-mast { border-width: 0 0 1px; border-radius: 0; padding: 12px 32px 0; }
 .rp-main { padding: 24px 32px 0; }
 .tc { gap: 0; }
@@ -610,6 +622,7 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
 
 
   <section class="mf rp-hero" id="stats-du-mois" aria-labelledby="mf-title">
+    <p class="h1-hello" aria-hidden="true">Le mois au club</p>
     <div class="h1-card" id="h1-card">
       <div class="h1-top">
         <div class="h1-chips"><span class="h1-chip" id="h1-badge">—</span><span class="h1-chip" id="h1-canal">Instagram &amp; Facebook</span></div>
@@ -2647,6 +2660,14 @@ dash.calc('evt_lecons', {
   const go = d => { const s = document.getElementById('sel-focus'); if (!s) return; const o = [...s.options].map(x => x.value).sort(); let i = o.indexOf(s.value) + d; if (i < 0 || i >= o.length) return; s.value = o[i]; dash.setParams({ mois_focus: o[i] }); };
   const p = document.getElementById('h1-prev'), n = document.getElementById('h1-next');
   if (p) p.addEventListener('click', () => go(-1)); if (n) n.addEventListener('click', () => go(1));
+})();
+</script>
+<script>
+/* Canal affiché sur .tc (pour la photo d'ouverture) */
+(() => {
+  const tc = document.querySelector('.tc'), ts = document.getElementById('tab-site'); if (!tc || !ts) return;
+  const set = () => { tc.dataset.canal = ts.getAttribute('aria-selected') === 'true' ? 'site' : 'instagram'; };
+  set(); new MutationObserver(set).observe(ts, { attributes: true, attributeFilter: ['aria-selected'] });
 })();
 </script>
 
