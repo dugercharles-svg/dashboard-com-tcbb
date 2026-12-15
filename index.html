@@ -1293,7 +1293,7 @@ dash.calc('mois_rangs', {
       const a = document.createElement('a'); a.textContent = 'Voir le post ↗'; if (/^https:\/\/www\.instagram\.com\//.test(ir.best_post_url)) { a.href = ir.best_post_url; a.target = '_blank'; a.rel = 'noopener'; }
       fact(ufi, 'star', 'Meilleur post du mois', [mk('b', 'instagram', 'best_post_likes', 'mois=' + m, T.nf.format(ir.best_post_likes)), ' likes · ', mk('b', 'instagram', 'best_post_vues', 'mois=' + m, T.nf.format(ir.best_post_vues)), ' vues · ', a]);
     }
-    if (rr) fact(ufi, 'trophy', 'Classement', [mk('b', 'mois_rangs', 'ig_vues_rang', 'mois=' + m, rr.ig_vues_rang + (rr.ig_vues_rang === 1 ? 'er' : 'e')), ' meilleur mois sur ', mk('b', 'mois_rangs', 'n', 'mois=' + m, String(rr.n)), ' pour les vues Instagram']);
+    if (rr) fact(ufi, 'trophy', 'Classement', [mk('b', 'mois_rangs', 'ig_vues_rang', 'mois=' + m, rr.ig_vues_rang + (rr.ig_vues_rang === 1 ? 'er' : 'e')), ' meilleur mois sur ', mk('b', 'mois_rangs', 'n', 'mois=' + m, String(rr.n)), ' pour les vues']);
     if (pr && rr) fact(ufi, 'target', 'Portée par post', [mk('b', 'ig_month', 'portee_post', 'mois=' + m, T.nf.format(pr.portee_post)), ' comptes touchés par post, soit ', mk('b', 'mois_rangs', 'ig_pp_ratio', 'mois=' + m, '× ' + rr.ig_pp_ratio.toLocaleString('fr-FR', { maximumFractionDigits: 1 })), ' la moyenne']);
     const ufs = $('mf-site-facts'); ufs.innerHTML = '';
     if (!sr) { $('mf-site').innerHTML = ''; return; }
