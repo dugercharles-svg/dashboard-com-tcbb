@@ -643,6 +643,7 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
 .tc #fx-top-open .bd { order: 2; }
 .tc #fx-top-open li.has-th .bd a { font-size: 14px; font-weight: 600; }
 @media (max-width: 900px) { .tc #fx-top-open { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tc .ab-cur { display: block; margin-top: 8px; font-size: 14px; font-weight: 600; color: var(--tc-accent); }
 .tc .rp-mast { border-width: 0 0 1px; border-radius: 0; padding: 12px 32px 0; }
 .rp-main { padding: 24px 32px 0; }
 .tc { gap: 0; }
@@ -2740,16 +2741,22 @@ dash.calc('evt_lecons', {
   const med = a => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; };
   const h2 = $('efficacite-ig'); if (!h2) return;
   const card = el('div', 'tc-card ab-card'); card.id = 'c-audience-ratio';
-  card.innerHTML = '<div class="ab-top"><div class="ab-l"><p class="ab-kick">Au-delà de nos abonnés</p><div class="ab-big" id="ab-x">—</div><p class="ab-txt" id="ab-txt">—</p></div><div class="ab-bars" id="ab-bars"></div></div><div class="ab-chart"><p class="ab-ct">Portée d’un post typique, en % des abonnés, mois par mois</p><div class="ab-cols" id="ab-cols"></div></div><div class="ab-why"><b>Ce que ça veut dire</b><p>Sur Instagram, un post n’est montré qu’à une partie des abonnés : une marque touche en moyenne moins d’un abonné sur vingt, et plus un compte est gros, plus cette part baisse. Au TCBB, un post atteint presque huit abonnés sur dix, et pendant les grands événements il va bien au-delà : en novembre 2025, 71 % des vues venaient de comptes qui ne suivaient pas encore le club. Le nombre d’abonnés ne reflète donc pas notre vraie audience, elle est bien plus large.</p></div><p class="note" id="ab-note"></p>';
+  card.innerHTML = '<div class="ab-top"><div class="ab-l"><p class="ab-kick">Au-delà de nos abonnés</p><div class="ab-big" id="ab-x">—</div><p class="ab-txt" id="ab-txt">—</p></div><div class="ab-bars" id="ab-bars"></div></div><div class="ab-chart"><p class="ab-ct">Portée d’un post typique, en % des abonnés, mois par mois</p><div class="ab-cols" id="ab-cols"></div></div><div class="ab-why"><b>Ce que ça veut dire</b><p>Sur Instagram, un post n’est montré qu’à une partie des abonnés : une marque touche en moyenne moins d’un abonné sur vingt, et plus un compte est gros, plus cette part baisse. Au TCBB, un post atteint près de sept abonnés sur dix, et pendant les grands événements il va bien au-delà : en novembre 2025, 71 % des vues venaient de comptes qui ne suivaient pas encore le club. Le nombre d’abonnés ne reflète donc pas notre vraie audience, elle est bien plus large.</p></div><p class="note" id="ab-note"></p>';
   (h2.nextElementSibling && h2.nextElementSibling.classList.contains('tc-sub') ? h2.nextElementSibling : h2).after(card);
   function draw() {
     const P = dash.data('posts'), I = dash.data('instagram'); if (P.status !== 'ok' || I.status !== 'ok') return;
     const ab = new Map(I.data.map(r => [r.mois, r.total_abonnes]));
     const rows = P.data.filter(p => ab.get(p.mois)).map(p => ({ m: p.mois, r: 100 * p.portee / ab.get(p.mois) }));
-    const all = med(rows.map(x => x.r)), x = all / BENCH;
+    // saison sportive : septembre → août
+    const sk = m => { const y = +m.slice(0, 4); return +m.slice(5) >= 9 ? y : y - 1; };
+    const lastM = rows.map(r => r.m).sort().pop(), curS = sk(lastM), full = lastM.slice(5) === '08' ? curS : curS - 1;
+    const sMed = y => med(rows.filter(r => sk(r.m) === y).map(r => r.r));
+    const all = sMed(full), x = all / BENCH, lab = full + '-' + (full + 1);
     $('ab-x').textContent = '× ' + Math.round(x);
-    $('ab-txt').replaceChildren('Un post typique du club touche ', el('b', null, pc(all) + ' de nos abonnés'), ', contre ', el('b', null, pc(BENCH)), ' en moyenne pour les marques sur Instagram. Nos contenus sortent largement de notre communauté.');
-    const bars = [['TCBB, post médian', all, true], ['Marques sur Instagram', BENCH, false], ['Reels, comptes de 1 000 à 5 000 abonnés', 9.8, false]];
+    const t = [document.createTextNode('Sur la saison ' + lab + ' (septembre → août), un post typique du club touche '), el('b', null, pc(all) + ' de nos abonnés'), document.createTextNode(', contre '), el('b', null, pc(BENCH)), document.createTextNode(' en moyenne pour les marques sur Instagram.')];
+    if (curS !== full) { const c = sMed(curS), mo = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][+lastM.slice(5) - 1]; t.push(el('span', 'ab-cur', 'Saison en cours (' + curS + '-' + (curS + 1) + ', septembre → ' + mo + ') : × ' + Math.round(c / BENCH) + ', soit ' + pc(c) + ' des abonnés par post.')); }
+    $('ab-txt').replaceChildren(...t);
+    const bars = [['TCBB, saison ' + lab, all, true], ['Marques sur Instagram', BENCH, false], ['Reels, comptes de 1 000 à 5 000 abonnés', 9.8, false]];
     const mx = Math.max(...bars.map(b => b[1]));
     $('ab-bars').replaceChildren(...bars.map(([l, v, me]) => { const r = el('div', 'ab-row' + (me ? ' me' : '')); const t = el('div', 'ab-tr'); const f = el('div', 'ab-f'); f.style.width = Math.max(2, 100 * v / mx) + '%'; t.appendChild(f); r.append(el('span', 'ab-l2', l), t, el('b', null, pc(v))); return r; }));
     const ms = [...new Set(rows.map(r => r.m))].sort();
@@ -2758,7 +2765,7 @@ dash.calc('evt_lecons', {
     const ln = el('div', 'ab-bench'); ln.style.bottom = 'calc(18px + ' + (100 * BENCH / top) + '% * (1 - 18px / 100%))'; ln.appendChild(el('span', null, 'moyenne des marques : ' + pc(BENCH)));
     $('ab-cols').appendChild(ln);
     const nov = ab.get('2026-11'), iv = I.data.find(r => r.mois === '2026-11');
-    $('ab-note').textContent = 'Portée d’un post (comptes touchés, Instagram + Facebook) divisée par le nombre d’abonnés Instagram du mois ; « typique » = médiane, pour ne pas être tiré par les posts records. Repère : taux de portée moyen par post des marques sur Instagram, 4,9 % mi-2026 (Socialinsider) ; reels des comptes de 1 000 à 5 000 abonnés : 9,8 %.' + (iv && nov ? ' En novembre 2026, le compte a fait ' + nf.format(Math.round(iv.impressions_ig / nov)) + ' vues Instagram par abonné.' : '');
+    $('ab-note').textContent = 'Portée d’un post (comptes touchés, Instagram + Facebook) divisée par le nombre d’abonnés Instagram du mois ; « typique » = médiane, pour ne pas être tiré par les posts records ; saison sportive de septembre à août. Repère : taux de portée moyen par post des marques sur Instagram, 4,9 % mi-2026 (Socialinsider) ; reels des comptes de 1 000 à 5 000 abonnés : 9,8 %.' + (iv && nov ? ' En novembre 2026, le compte a fait ' + nf.format(Math.round(iv.impressions_ig / nov)) + ' vues Instagram par abonné.' : '');
   }
   dash.onData(draw);
 })();
