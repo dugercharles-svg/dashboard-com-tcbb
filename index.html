@@ -632,6 +632,17 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
 .tc .ab-why { background: color-mix(in srgb, var(--tc-accent) 7%, var(--color-panel)); border-left: 3px solid var(--tc-accent); border-radius: 10px; padding: 12px 16px; }
 .tc .ab-why b { font-size: 13px; color: var(--tc-accent); }
 .tc .ab-why p { margin: 4px 0 0; font-size: 14px; line-height: 1.55; color: var(--color-fg); }
+/* Open : top 5 en rangée de cartes */
+.tc #c-fx-optop { grid-column: 1 / -1; }
+.tc #fx-top-open { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px; padding: 0; margin: 6px 0 0; }
+.tc #fx-top-open li.has-th { display: flex; flex-direction: column; align-items: stretch; gap: 6px; position: relative; border: 0; padding: 0; }
+.tc #fx-top-open .fx-th { width: 100%; height: auto; aspect-ratio: 4 / 5; border-radius: 12px; order: 0; }
+.tc #fx-top-open .rk { position: absolute; top: 8px; left: 8px; z-index: 1; background: var(--tc-accent); color: #fff; border-radius: 6px; padding: 2px 8px; font-weight: 700; font-size: 12px; width: auto; height: auto; }
+.tc #fx-top-open .vw { order: 1; text-align: left; font-size: 22px; font-weight: 800; letter-spacing: -.02em; margin-top: 4px; }
+.tc #fx-top-open .vw::after { content: ' vues'; font-size: 12px; font-weight: 400; color: var(--color-fg-muted); letter-spacing: 0; }
+.tc #fx-top-open .bd { order: 2; }
+.tc #fx-top-open li.has-th .bd a { font-size: 14px; font-weight: 600; }
+@media (max-width: 900px) { .tc #fx-top-open { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .tc .rp-mast { border-width: 0 0 1px; border-radius: 0; padding: 12px 32px 0; }
 .rp-main { padding: 24px 32px 0; }
 .tc { gap: 0; }
