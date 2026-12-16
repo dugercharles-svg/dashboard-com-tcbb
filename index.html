@@ -629,6 +629,9 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
 .tc .ab-bench { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--color-fg); opacity: .55; }
 .tc .ab-bench span { position: absolute; right: 0; top: -18px; font-size: 11px; font-weight: 600; }
 @media (max-width: 900px) { .tc .ab-top { grid-template-columns: 1fr; } .tc .ab-row { grid-template-columns: 110px minmax(0, 1fr) 56px; } }
+.tc .ab-why { background: color-mix(in srgb, var(--tc-accent) 7%, var(--color-panel)); border-left: 3px solid var(--tc-accent); border-radius: 10px; padding: 12px 16px; }
+.tc .ab-why b { font-size: 13px; color: var(--tc-accent); }
+.tc .ab-why p { margin: 4px 0 0; font-size: 14px; line-height: 1.55; color: var(--color-fg); }
 .tc .rp-mast { border-width: 0 0 1px; border-radius: 0; padding: 12px 32px 0; }
 .rp-main { padding: 24px 32px 0; }
 .tc { gap: 0; }
@@ -2726,7 +2729,7 @@ dash.calc('evt_lecons', {
   const med = a => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; };
   const h2 = $('efficacite-ig'); if (!h2) return;
   const card = el('div', 'tc-card ab-card'); card.id = 'c-audience-ratio';
-  card.innerHTML = '<div class="ab-top"><div class="ab-l"><p class="ab-kick">Au-delà de nos abonnés</p><div class="ab-big" id="ab-x">—</div><p class="ab-txt" id="ab-txt">—</p></div><div class="ab-bars" id="ab-bars"></div></div><div class="ab-chart"><p class="ab-ct">Portée d’un post typique, en % des abonnés, mois par mois</p><div class="ab-cols" id="ab-cols"></div></div><p class="note" id="ab-note"></p>';
+  card.innerHTML = '<div class="ab-top"><div class="ab-l"><p class="ab-kick">Au-delà de nos abonnés</p><div class="ab-big" id="ab-x">—</div><p class="ab-txt" id="ab-txt">—</p></div><div class="ab-bars" id="ab-bars"></div></div><div class="ab-chart"><p class="ab-ct">Portée d’un post typique, en % des abonnés, mois par mois</p><div class="ab-cols" id="ab-cols"></div></div><div class="ab-why"><b>Ce que ça veut dire</b><p>Sur Instagram, un post n’est montré qu’à une partie des abonnés : une marque touche en moyenne moins d’un abonné sur vingt, et plus un compte est gros, plus cette part baisse. Au TCBB, un post atteint presque huit abonnés sur dix, et pendant les grands événements il va bien au-delà : en novembre 2025, 71 % des vues venaient de comptes qui ne suivaient pas encore le club. Le nombre d’abonnés ne reflète donc pas notre vraie audience, elle est bien plus large.</p></div><p class="note" id="ab-note"></p>';
   (h2.nextElementSibling && h2.nextElementSibling.classList.contains('tc-sub') ? h2.nextElementSibling : h2).after(card);
   function draw() {
     const P = dash.data('posts'), I = dash.data('instagram'); if (P.status !== 'ok' || I.status !== 'ok') return;
