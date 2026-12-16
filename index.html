@@ -606,6 +606,29 @@ html:root .tc.tc { --tc-accent-2: var(--cds-chart-muted); --tc-accent-3: color-m
 .tc .fx-top .fx-th img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .2s; }
 .tc .fx-top .fx-th:hover img { transform: scale(1.05); }
 .tc .fx-top li.has-th .bd a { white-space: normal; overflow: visible; text-overflow: clip; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
+/* Efficacité : portée rapportée aux abonnés */
+.tc .ab-card { display: flex; flex-direction: column; gap: 20px; }
+.tc .ab-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 32px; align-items: center; }
+.tc .ab-kick { margin: 0; font-size: 13px; font-weight: 600; color: var(--tc-accent); }
+.tc .ab-big { font-size: 72px; font-weight: 800; letter-spacing: -.04em; line-height: 1; margin: 6px 0 10px; color: var(--color-fg); font-variant-numeric: tabular-nums; }
+.tc .ab-txt { margin: 0; font-size: 15px; line-height: 1.5; color: var(--color-fg-muted); max-width: 520px; }
+.tc .ab-txt b { color: var(--color-fg); }
+.tc .ab-bars { display: flex; flex-direction: column; gap: 12px; }
+.tc .ab-row { display: grid; grid-template-columns: 170px minmax(0, 1fr) 64px; gap: 12px; align-items: center; font-size: 13px; color: var(--color-fg-muted); }
+.tc .ab-row b { text-align: right; color: var(--color-fg); font-variant-numeric: tabular-nums; }
+.tc .ab-tr { height: 14px; background: color-mix(in srgb, var(--color-fg) 6%, transparent); border-radius: 99px; overflow: hidden; }
+.tc .ab-f { height: 100%; border-radius: 99px; background: color-mix(in srgb, var(--color-fg) 28%, transparent); }
+.tc .ab-row.me .ab-f { background: linear-gradient(90deg, var(--tc-accent-2), var(--tc-accent)); }
+.tc .ab-row.me { color: var(--color-fg); font-weight: 600; }
+.tc .ab-ct { margin: 0 0 10px; font-size: 13px; color: var(--color-fg-muted); }
+.tc .ab-cols { position: relative; display: flex; align-items: flex-end; gap: 6px; height: 190px; }
+.tc .ab-c { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.tc .ab-b { width: 70%; background: color-mix(in srgb, var(--tc-accent) 75%, transparent); border-radius: 4px 4px 0 0; position: relative; min-height: 2px; }
+.tc .ab-b span { position: absolute; top: -17px; left: 50%; transform: translateX(-50%); font-size: 11px; color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+.tc .ab-c i { font-style: normal; font-size: 11px; color: var(--color-fg-muted); height: 18px; line-height: 18px; }
+.tc .ab-bench { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--color-fg); opacity: .55; }
+.tc .ab-bench span { position: absolute; right: 0; top: -18px; font-size: 11px; font-weight: 600; }
+@media (max-width: 900px) { .tc .ab-top { grid-template-columns: 1fr; } .tc .ab-row { grid-template-columns: 110px minmax(0, 1fr) 56px; } }
 .tc .rp-mast { border-width: 0 0 1px; border-radius: 0; padding: 12px 32px 0; }
 .rp-main { padding: 24px 32px 0; }
 .tc { gap: 0; }
@@ -2688,6 +2711,42 @@ dash.calc('evt_lecons', {
   const tc = document.querySelector('.tc'), ts = document.getElementById('tab-site'); if (!tc || !ts) return;
   const set = () => { tc.dataset.canal = ts.getAttribute('aria-selected') === 'true' ? 'site' : 'instagram'; };
   set(); new MutationObserver(set).observe(ts, { attributes: true, attributeFilter: ['aria-selected'] });
+})();
+</script>
+<script>
+/* Efficacité : portée par post rapportée au nombre d'abonnés, comparée à la moyenne des marques. */
+(() => {
+  const $ = id => document.getElementById(id);
+  const nf = new Intl.NumberFormat('fr-FR');
+  const BENCH = 4.9; // taux de portée moyen par post des marques sur Instagram, mi-2026 (Socialinsider)
+  const MS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const ML = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const pc = v => v.toLocaleString('fr-FR', { maximumFractionDigits: v < 10 ? 1 : 0 }) + ' %';
+  const med = a => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; };
+  const h2 = $('efficacite-ig'); if (!h2) return;
+  const card = el('div', 'tc-card ab-card'); card.id = 'c-audience-ratio';
+  card.innerHTML = '<div class="ab-top"><div class="ab-l"><p class="ab-kick">Au-delà de nos abonnés</p><div class="ab-big" id="ab-x">—</div><p class="ab-txt" id="ab-txt">—</p></div><div class="ab-bars" id="ab-bars"></div></div><div class="ab-chart"><p class="ab-ct">Portée d’un post typique, en % des abonnés, mois par mois</p><div class="ab-cols" id="ab-cols"></div></div><p class="note" id="ab-note"></p>';
+  (h2.nextElementSibling && h2.nextElementSibling.classList.contains('tc-sub') ? h2.nextElementSibling : h2).after(card);
+  function draw() {
+    const P = dash.data('posts'), I = dash.data('instagram'); if (P.status !== 'ok' || I.status !== 'ok') return;
+    const ab = new Map(I.data.map(r => [r.mois, r.total_abonnes]));
+    const rows = P.data.filter(p => ab.get(p.mois)).map(p => ({ m: p.mois, r: 100 * p.portee / ab.get(p.mois) }));
+    const all = med(rows.map(x => x.r)), x = all / BENCH;
+    $('ab-x').textContent = '× ' + Math.round(x);
+    $('ab-txt').replaceChildren('Un post typique du club touche ', el('b', null, pc(all) + ' de nos abonnés'), ', contre ', el('b', null, pc(BENCH)), ' en moyenne pour les marques sur Instagram. Nos contenus sortent largement de notre communauté.');
+    const bars = [['TCBB, post médian', all, true], ['Marques sur Instagram', BENCH, false], ['Reels, comptes de 1 000 à 5 000 abonnés', 9.8, false]];
+    const mx = Math.max(...bars.map(b => b[1]));
+    $('ab-bars').replaceChildren(...bars.map(([l, v, me]) => { const r = el('div', 'ab-row' + (me ? ' me' : '')); const t = el('div', 'ab-tr'); const f = el('div', 'ab-f'); f.style.width = Math.max(2, 100 * v / mx) + '%'; t.appendChild(f); r.append(el('span', 'ab-l2', l), t, el('b', null, pc(v))); return r; }));
+    const ms = [...new Set(rows.map(r => r.m))].sort();
+    const ser = ms.map(m => ({ m, v: med(rows.filter(r => r.m === m).map(r => r.r)) })), top = Math.max(...ser.map(s => s.v));
+    $('ab-cols').replaceChildren(...ser.map(s => { const c = el('div', 'ab-c'); c.title = ML[+s.m.slice(5) - 1] + ' ' + s.m.slice(0, 4) + ' : ' + pc(s.v) + ' des abonnés par post'; const b = el('div', 'ab-b'); b.style.height = (100 * s.v / top) + '%'; b.appendChild(el('span', null, Math.round(s.v) + '')); c.append(b, el('i', null, MS[+s.m.slice(5) - 1])); return c; }));
+    const ln = el('div', 'ab-bench'); ln.style.bottom = 'calc(18px + ' + (100 * BENCH / top) + '% * (1 - 18px / 100%))'; ln.appendChild(el('span', null, 'moyenne des marques : ' + pc(BENCH)));
+    $('ab-cols').appendChild(ln);
+    const nov = ab.get('2026-11'), iv = I.data.find(r => r.mois === '2026-11');
+    $('ab-note').textContent = 'Portée d’un post (comptes touchés, Instagram + Facebook) divisée par le nombre d’abonnés Instagram du mois ; « typique » = médiane, pour ne pas être tiré par les posts records. Repère : taux de portée moyen par post des marques sur Instagram, 4,9 % mi-2026 (Socialinsider) ; reels des comptes de 1 000 à 5 000 abonnés : 9,8 %.' + (iv && nov ? ' En novembre 2026, le compte a fait ' + nf.format(Math.round(iv.impressions_ig / nov)) + ' vues Instagram par abonné.' : '');
+  }
+  dash.onData(draw);
 })();
 </script>
 
